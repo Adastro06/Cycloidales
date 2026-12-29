@@ -8,3 +8,5 @@ build/
 venv/
 .vscode/
 .idea/
+*.dwl
+*.dwl2

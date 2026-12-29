@@ -30,6 +30,10 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="btnOpenSim" class="btn sim-btn" title="Simular resistencia, contacto Hertz, vida de rodamientos y desempeño con RPM y torque actuales">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Simular
+        </button>
         <button id="btnOpenWizard" class="btn" title="Abrir asistente guiado de diseño">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.4H22l-6 4.4 2.3 7.2L12 16.6 5.7 21l2.3-7.2-6-4.4h7.6z"/></svg>
           Asistente
@@ -71,6 +75,7 @@
           <!-- Populated cleanly via JS from schema so sidebar & wizard share single definitions -->
         </div>
       </aside>
+      <div id="splitSidebar" class="splitter splitter-v" title="Arrastrar para cambiar el ancho del panel de parámetros"></div>
 
       <!-- MAIN AREA -->
       <main id="mainArea" class="main-area">
@@ -133,6 +138,8 @@
             </div>
           </div>
 
+          <div id="splitVpCol" class="splitter splitter-vp-v" title="Arrastrar para ajustar proporción entre Vista Frontal y Lateral"></div>
+
           <!-- SIDE VIEW -->
           <div class="viewport-card vp-side">
             <div class="vp-header">
@@ -152,6 +159,8 @@
             </div>
           </div>
 
+          <div id="splitVpRow" class="splitter splitter-vp-h" title="Arrastrar para ajustar altura entre vistas 2D y vista 3D Isométrica"></div>
+
           <!-- 3D ISOMETRIC VIEW -->
           <div class="viewport-card vp-iso">
             <div class="vp-header">
@@ -167,6 +176,7 @@
             </div>
             <div class="iso-body">
               <canvas id="canvasIso3D" class="iso-canvas"></canvas>
+              <div id="splitIsoPanel" class="splitter splitter-v splitter-iso" title="Arrastrar para cambiar el ancho del panel de piezas"></div>
               <aside id="isoPartsPanel" class="iso-parts-panel">
                 <div class="iso-panel-section">
                   <div class="iso-sec-title">Tipo de corte 3D</div>
@@ -202,6 +212,8 @@
           </div>
         </section>
 
+        <div id="splitDrawer" class="splitter splitter-h" title="Arrastrar para cambiar la altura del panel inferior"></div>
+
         <!-- Bottom Technical Drawer -->
         <section class="drawer">
           <div class="drawer-tabs">
@@ -232,18 +244,24 @@
                   <pre id="eqReadable" class="eq-code"></pre>
                 </div>
                 <div class="eq-box">
-                  <div class="eq-box-head">
-                    <span>Onshape — Parametric Curve (#t ∈ [0, 1])</span>
-                    <div style="display:flex;gap:4px;">
+                  <div class="eq-box-head" style="flex-wrap:wrap;gap:6px;">
+                    <span>Onshape — Parametric Curve (#t)</span>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      <select id="osFormatSelect" class="preset-select" style="height:22px;font-size:10.5px;max-width:170px;" title="Elige el formato que acepta tu versión de Parametric Curve">
+                        <option value="unitless_deg">Sin *mm · deg (t∈[0,1])</option>
+                        <option value="mm_deg">Con *mm · deg (t∈[0,1])</option>
+                        <option value="unitless_rad">Sin *mm · rad (t∈[0,2π])</option>
+                        <option value="mm_rad">Con *mm · rad (t∈[0,2π])</option>
+                      </select>
                       <button id="btnCopyOsX" class="btn sm primary" title="Copiar solo la expresión X">X</button>
                       <button id="btnCopyOsY" class="btn sm primary" title="Copiar solo la expresión Y">Y</button>
-                      <button id="btnCopyOsZ" class="btn sm" title="Copiar solo Z (0*mm)">Z</button>
+                      <button id="btnCopyOsZ" class="btn sm" title="Copiar solo Z">Z</button>
                       <button id="btnCopyOnshape" class="btn sm">Todo</button>
                     </div>
                   </div>
                   <pre id="eqOnshape" class="eq-code"></pre>
-                  <div style="font-size:10px;color:var(--text-muted);line-height:1.35;">
-                    Tip Onshape: en <b>Parametric Curve 1</b> deja <code>Min=0</code>, <code>Max=1</code>, <code>Points=300</code> y <code>Z=0*mm</code>. Las expresiones ya incluyen <code>*360*deg</code> y <code>*mm</code> (obligatorios en FeatureScript).
+                  <div style="font-size:10px;color:var(--text-muted);line-height:1.38;">
+                    <b>¿Error *"Introduzca una expresión válida."*?</b> (1) Crea una <b>Variable <code>#t = 0.5</code></b> <i>antes</i> de <i>Parametric Curve 1</i>, pega <code>X</code>, <code>Y</code>, <code>Z</code>, dale ✓ y luego <b>suprime <code>#t</code></b> (deja activo <i>Define Parameter 1</i>). (2) Si tu <i>Z</i> acepta <code>0</code> sin <code>*mm</code>, usa <b>Sin *mm · deg</b>. (3) O importa el <b>DXF Solo Perfil CNC 1:1</b> directo en un boceto.
                   </div>
                 </div>
               </div>
@@ -295,6 +313,73 @@
     <div class="wiz-preview-note">
       <span class="wiz-live-dot"></span>
       <span id="wizPreviewText">Vista previa en vivo · Etapa 1: Corona y perfil base</span>
+    </div>
+  </div>
+
+  <!-- SIMULATION MODAL -->
+  <div id="simBackdrop" class="sim-backdrop hidden">
+    <div class="sim-modal">
+      <div class="sim-head">
+        <div>
+          <h2>Simulación de Resistencia y Desempeño</h2>
+          <p id="simSubhead" class="mono">Evaluación analítica sobre la geometría actual</p>
+        </div>
+        <button id="btnCloseSim" class="vp-btn" title="Cerrar simulación">✕</button>
+      </div>
+      <div class="sim-controls-bar">
+        <div class="sim-input-grp">
+          <label for="simRpm">Velocidad ent. (RPM)</label>
+          <input id="simRpm" type="number" class="num-input" min="0" max="20000" step="50" />
+        </div>
+        <div class="sim-input-grp">
+          <label for="simTorque">Torque ent. (N·m)</label>
+          <input id="simTorque" type="number" class="num-input" min="0" max="2000" step="0.5" />
+        </div>
+        <div class="sim-input-grp">
+          <label for="simMatDisc">Material disco / plato</label>
+          <select id="simMatDisc" class="preset-select"></select>
+        </div>
+        <div class="sim-input-grp">
+          <label for="simMatPin">Material pines / rod.</label>
+          <select id="simMatPin" class="preset-select"></select>
+        </div>
+        <div class="sim-input-grp">
+          <label for="simMatShaft">Material ejes</label>
+          <select id="simMatShaft" class="preset-select"></select>
+        </div>
+        <div class="sim-input-grp">
+          <label for="simTargetFs">FS objetivo</label>
+          <input id="simTargetFs" type="number" class="num-input" style="width:58px" min="1.0" max="5.0" step="0.1" value="1.5" />
+        </div>
+        <button id="btnRunSim" class="btn primary" style="align-self:flex-end;">Calcular</button>
+      </div>
+      <div id="simBody" class="sim-body">
+        <div id="simVerdict" class="sim-verdict ok"></div>
+        <div id="simKpis" class="kpi-grid"></div>
+        <div class="sim-grid-2">
+          <div class="sim-card">
+            <div class="sim-card-title">Verificación de esfuerzos y factores de seguridad</div>
+            <div id="simChecks" class="sim-checks"></div>
+          </div>
+          <div class="sim-charts-col">
+            <div class="sim-card">
+              <div class="sim-card-title">Distribución de carga — Pines de corona (N)</div>
+              <svg id="svgChartRing" class="sim-chart" viewBox="0 0 420 132"></svg>
+            </div>
+            <div class="sim-card">
+              <div class="sim-card-title">Distribución de carga — Pines de salida (N)</div>
+              <svg id="svgChartOut" class="sim-chart" viewBox="0 0 420 132"></svg>
+            </div>
+          </div>
+        </div>
+        <div class="sim-card">
+          <div class="sim-card-title">Diagnóstico y recomendaciones de ingeniería</div>
+          <ul id="simRecs" class="sim-recs"></ul>
+          <div class="sim-footnote">
+            Nota: Modelo analítico (Malhotra / Shin &amp; Kwon, contacto lineal Hertziano, vigas en voladizo/apoyadas, torsión Von Mises e ISO 281 L10h con C estimada). Para certificación final, validar con FEA y catálogo de rodamientos.
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

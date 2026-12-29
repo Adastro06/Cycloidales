@@ -163,6 +163,11 @@ class OnshapeEquations:
     t_max_rad: str = "6.28318531"
     x_rad_expr: str = ""
     y_rad_expr: str = ""
+    x_unitless_expr: str = ""
+    y_unitless_expr: str = ""
+    z_unitless_expr: str = "0"
+    x_unitless_rad_expr: str = ""
+    y_unitless_rad_expr: str = ""
 
     def as_copy_block(self) -> str:
         return (
@@ -182,5 +187,10 @@ class OnshapeEquations:
             "t_max_rad": self.t_max_rad,
             "x_rad_expr": self.x_rad_expr,
             "y_rad_expr": self.y_rad_expr,
+            "x_unitless_expr": self.x_unitless_expr,
+            "y_unitless_expr": self.y_unitless_expr,
+            "z_unitless_expr": self.z_unitless_expr,
+            "x_unitless_rad_expr": self.x_unitless_rad_expr,
+            "y_unitless_rad_expr": self.y_unitless_rad_expr,
             "copy_block": self.as_copy_block(),
         }

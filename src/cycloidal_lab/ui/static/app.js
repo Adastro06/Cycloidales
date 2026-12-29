@@ -556,7 +556,7 @@
     // Equations
     if (state.equations) {
       $("eqReadable").textContent = state.equations.readable;
-      $("eqOnshape").textContent = state.equations.onshape.copy_block;
+      renderOnshapeBox();
     }
 
     // Title block table
@@ -1708,25 +1708,44 @@
       await window.pywebview.api.copy_text(state.equations.readable);
       showToast("Ecuaciones copiadas al portapapeles");
     });
+    if ($("osFormatSelect")) {
+      $("osFormatSelect").addEventListener("change", renderOnshapeBox);
+    }
     $("btnCopyOnshape").addEventListener("click", async () => {
-      if (!state.equations) return;
-      await window.pywebview.api.copy_text(state.equations.onshape.copy_block);
+      const sel = getSelectedOnshape();
+      if (!sel) return;
+      const blk = `Min parameter: ${sel.min} | Max parameter: ${sel.max}\nX = ${sel.x}\nY = ${sel.y}\nZ = ${sel.z}`;
+      await window.pywebview.api.copy_text(blk);
       showToast("Bloque de Onshape copiado al portapapeles");
     });
     $("btnCopyOsX").addEventListener("click", async () => {
-      if (!state.equations) return;
-      await window.pywebview.api.copy_text(state.equations.onshape.x_expr);
+      const sel = getSelectedOnshape();
+      if (!sel) return;
+      await window.pywebview.api.copy_text(sel.x);
       showToast("Expresión X de Onshape copiada");
     });
     $("btnCopyOsY").addEventListener("click", async () => {
-      if (!state.equations) return;
-      await window.pywebview.api.copy_text(state.equations.onshape.y_expr);
+      const sel = getSelectedOnshape();
+      if (!sel) return;
+      await window.pywebview.api.copy_text(sel.y);
       showToast("Expresión Y de Onshape copiada");
     });
     $("btnCopyOsZ").addEventListener("click", async () => {
-      if (!state.equations) return;
-      await window.pywebview.api.copy_text(state.equations.onshape.z_expr);
-      showToast("Expresión Z (0*mm) copiada");
+      const sel = getSelectedOnshape();
+      if (!sel) return;
+      await window.pywebview.api.copy_text(sel.z);
+      showToast(`Expresión Z (${sel.z}) copiada`);
+    });
+
+    // Simulation modal controls
+    $("btnOpenSim").addEventListener("click", openSimulationModal);
+    $("btnCloseSim").addEventListener("click", () => $("simBackdrop").classList.add("hidden"));
+    $("simBackdrop").addEventListener("click", (ev) => {
+      if (ev.target === $("simBackdrop")) $("simBackdrop").classList.add("hidden");
+    });
+    $("btnRunSim").addEventListener("click", executeSimulation);
+    ["simMatDisc", "simMatPin", "simMatShaft"].forEach((id) => {
+      $(id).addEventListener("change", executeSimulation);
     });
 
     // DXF dropdown
@@ -1784,6 +1803,9 @@
     // Resize observer
     window.addEventListener("resize", () => renderViews());
 
+    // Desktop-style mouse-draggable panel & viewport splitters
+    bindSplitters();
+
     // 3D Isometric view controls
     document.querySelectorAll("[data-iso-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1792,9 +1814,13 @@
     });
     $("btnIsoPartsToggle").addEventListener("click", () => {
       const panel = $("isoPartsPanel");
+      const splitIso = $("splitIsoPanel");
       const hidden = panel.classList.toggle("hidden");
+      if (splitIso) splitIso.classList.toggle("hidden", hidden);
       $("btnIsoPartsToggle").classList.toggle("active", !hidden);
-      $("canvasIso3D").closest(".vp-iso").querySelector(".iso-footer").style.right = hidden ? "10px" : "268px";
+      $("canvasIso3D").closest(".vp-iso").querySelector(".iso-footer").style.right = hidden
+        ? "10px"
+        : `calc(var(--iso-panel-w) + 18px)`;
       if (state.iso3d) state.iso3d.render();
     });
     document.querySelectorAll("[data-cut-type]").forEach((btn) => {
@@ -1870,6 +1896,276 @@
   }
 
   // ------------------------------------------------------------------
+  // Structural & Performance Simulation Modal
+  // ------------------------------------------------------------------
+  function openSimulationModal() {
+    if (!state.params || !state.dims) return;
+    $("simRpm").value = String(state.params.input_rpm ?? 1000);
+    $("simTorque").value = String(state.params.input_torque_nm ?? 2);
+    const modeLabel = state.dims.output_mode === "housing" ? "Salida carcasa" : "Salida flecha";
+    $("simSubhead").textContent =
+      `i_ef=${state.dims.effective_ratio}:1 (${modeLabel}) · ${state.dims.disc_count} disco(s) t=${fmt(state.dims.disc_thickness_mm, 1)} mm · ` +
+      `Rp=${fmt(state.dims.pitch_radius_Rp_mm, 1)} mm · Rr=${fmt(state.dims.pin_radius_Rr_mm, 2)} mm`;
+    $("simBackdrop").classList.remove("hidden");
+    executeSimulation();
+  }
+
+  function renderBarChart(svgId, values, prefix, colorVar) {
+    const svg = $(svgId);
+    if (!svg) return;
+    svg.innerHTML = "";
+    const W = 420, H = 132, padL = 38, padR = 12, padT = 14, padB = 24;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxV = Math.max(1, ...values);
+    const n = Math.max(1, values.length);
+
+    // Horizontal grid lines (0, 50%, 100%)
+    [0, 0.5, 1].forEach((f) => {
+      const y = padT + plotH * (1 - f);
+      el("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "var(--border)", "stroke-width": 1, "stroke-dasharray": f > 0 ? "3 3" : "" }, svg);
+      const t = el("text", { x: padL - 5, y: y + 3.5, "text-anchor": "end", fill: "var(--text-dim)", "font-size": 9.5, class: "svg-dim-text" }, svg);
+      t.textContent = (maxV * f).toFixed(maxV >= 100 ? 0 : 1);
+    });
+
+    const slotW = plotW / n;
+    const barW = Math.max(4, Math.min(28, slotW * 0.68));
+    values.forEach((v, i) => {
+      const h = (v / maxV) * plotH;
+      const x = padL + i * slotW + (slotW - barW) * 0.5;
+      const y = padT + plotH - h;
+      el("rect", {
+        x, y, width: barW, height: Math.max(1, h), rx: 2,
+        fill: v > 0 ? `var(${colorVar})` : "var(--bg-elevated)",
+        "fill-opacity": v > 0 ? 0.85 : 0.45,
+      }, svg);
+      const lbl = el("text", { x: x + barW * 0.5, y: H - 8, "text-anchor": "middle", fill: "var(--text-muted)", "font-size": 9, class: "svg-dim-text" }, svg);
+      lbl.textContent = `${prefix}${i + 1}`;
+      if (v >= maxV * 0.85 && v > 0) {
+        const vt = el("text", { x: x + barW * 0.5, y: Math.max(10, y - 3), "text-anchor": "middle", fill: "var(--text)", "font-size": 8.5, class: "svg-dim-text" }, svg);
+        vt.textContent = v.toFixed(0);
+      }
+    });
+  }
+
+  async function executeSimulation() {
+    if (!hasBridge() || !state.params) return;
+    const rpm = Math.max(0, parseFloat($("simRpm").value) || 0);
+    const torque = Math.max(0, parseFloat($("simTorque").value) || 0);
+    const targetFs = Math.max(1.0, parseFloat($("simTargetFs").value) || 1.5);
+    const discMat = $("simMatDisc").value || "steel_4140";
+    const pinMat = $("simMatPin").value || "steel_52100";
+    const shaftMat = $("simMatShaft").value || "steel_4140";
+
+    // Sync simulation RPM/torque back into main params so KPIs stay consistent
+    state.params.input_rpm = rpm;
+    state.params.input_torque_nm = torque;
+    syncDisplayedValues();
+
+    const res = await window.pywebview.api.simulate_design({
+      params: state.params,
+      input_rpm: rpm,
+      input_torque_nm: torque,
+      disc_material: discMat,
+      pin_material: pinMat,
+      shaft_material: shaftMat,
+      target_fs: targetFs,
+    });
+    if (!res || !res.ok) {
+      showToast("Error en simulación: " + ((res && res.error) || "desconocido"), "err");
+      return;
+    }
+
+    // Verdict banner
+    const vBox = $("simVerdict");
+    vBox.className = `sim-verdict ${res.verdict}`;
+    vBox.innerHTML = `
+      <div class="sim-verdict-main">
+        <span class="sim-verdict-badge">${res.verdict_label}</span>
+        <span class="sim-verdict-fs mono">FS mínimo: ${fmt(res.min_fs, 2)} (objetivo ≥ ${fmt(res.target_fs, 1)})</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--text-muted);">
+        Punto crítico: <strong style="color:var(--text);">${res.bottleneck}</strong>
+      </div>
+    `;
+
+    // Simulation KPIs
+    const pw = res.power, fr = res.forces, dy = res.dynamics;
+    const simKpis = [
+      { label: "Potencia entrada / salida", val: `${fmt(pw.power_in_w, 1)} / ${fmt(pw.power_out_w, 1)} W`, sub: `Pérdidas: ${fmt(pw.power_loss_w, 1)} W` },
+      { label: "Eficiencia estimada (η)", val: `${fmt(pw.efficiency_pct, 1)} %`, sub: `Par sal.: ${fmt(pw.output_torque_nm, 2)} N·m` },
+      { label: "RPM salida / i efectivo", val: `${fmt(pw.output_rpm, 1)} rpm`, sub: `i_ef = ${res.inputs.effective_ratio}:1 · ${fmt(pw.torque_per_disc_nm, 2)} N·m/disco` },
+      { label: "Vida rod. excéntrico (L10h)", val: fr.bearing_l10h >= 999999 ? "> 1,000,000 h" : `${Math.round(fr.bearing_l10h).toLocaleString()} h`, sub: `C est. ${Math.round(fr.bearing_c_est_n)} N · F_rad ${fmt(fr.f_ecc_radial_n, 0)} N`, cls: fr.bearing_l10h < 1000 ? "err" : fr.bearing_l10h < 5000 ? "warn" : "" },
+      { label: "Fuerza máx. corona / salida", val: `${fmt(fr.f_ring_max_n, 0)} / ${fmt(fr.f_out_max_n, 0)} N`, sub: `Áng. presión máx.: ${fmt(fr.pressure_angle_max_deg, 1)}°`, cls: fr.pressure_angle_max_deg > 50 ? "warn" : "" },
+      { label: "Deflexión pin salida", val: `${fmt(fr.defl_pin_out_mm, 4)} mm`, sub: `Holgura perfil: ${fmt(state.dims.profile_clearance_mm, 2)} mm`, cls: fr.defl_pin_out_mm > state.dims.profile_clearance_mm ? "warn" : "" },
+      { label: "Desbalanceo / Masa disco", val: `${fmt(dy.unbalance_force_n, 1)} N`, sub: dy.rocking_moment_nm > 0 ? `Cabeceo: ${fmt(dy.rocking_moment_nm, 2)} N·m · ${fmt(dy.disc_mass_g, 0)} g/d` : `Masa: ${fmt(dy.disc_mass_g, 0)} g`, cls: dy.unbalance_force_n > 25 ? "warn" : "" },
+      { label: "Deslizamiento / PV / f_mesh", val: `${fmt(dy.slide_vel_out_ms, 2)} m/s`, sub: `PV=${fmt(dy.pv_out_mpa_ms, 1)} MPa·m/s · ${fmt(dy.mesh_freq_hz, 0)} Hz` },
+    ];
+    $("simKpis").innerHTML = simKpis
+      .map((k) => `<div class="kpi-card ${k.cls || ""}"><div class="kpi-label">${k.label}</div><div class="kpi-val mono">${k.val}</div><div class="kpi-sub">${k.sub}</div></div>`)
+      .join("");
+
+    // Strength checks with utilization bars
+    $("simChecks").innerHTML = res.checks
+      .map((c) => {
+        const utilPct = Math.min(100, c.limit > 0 ? (c.stress / c.limit) * 100 : 0);
+        const fsTxt = c.fs >= 99 ? ">99" : fmt(c.fs, 2);
+        return `
+          <div class="sim-check-row">
+            <div class="sim-check-top">
+              <strong>${c.label}</strong>
+              <div class="sim-check-vals mono">
+                <span>${fmt(c.stress, 1)} / ${fmt(c.limit, 0)} ${c.unit}</span>
+                <span class="sim-fs-pill ${c.status}">FS ${fsTxt}</span>
+              </div>
+            </div>
+            <div class="sim-bar-bg">
+              <div class="sim-bar-fill ${c.status}" style="width:${utilPct.toFixed(1)}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Force distribution charts
+    renderBarChart("svgChartRing", fr.ring_forces, "P", "--cad-pin-stroke");
+    renderBarChart("svgChartOut", fr.out_forces, "S", "--cad-out-stroke");
+
+    // Recommendations
+    $("simRecs").innerHTML = res.recommendations.map((r) => `<li>${r}</li>`).join("");
+  }
+
+  function getSelectedOnshape() {
+    if (!state.equations || !state.equations.onshape) return null;
+    const os = state.equations.onshape;
+    const fmtId = ($("osFormatSelect") && $("osFormatSelect").value) || "unitless_deg";
+    if (fmtId === "mm_deg") {
+      return { min: "0", max: "1", x: os.x_expr, y: os.y_expr, z: os.z_expr };
+    }
+    if (fmtId === "unitless_rad") {
+      return { min: "0", max: os.t_max_rad, x: os.x_unitless_rad_expr, y: os.y_unitless_rad_expr, z: os.z_unitless_expr };
+    }
+    if (fmtId === "mm_rad") {
+      return { min: "0", max: os.t_max_rad, x: os.x_rad_expr, y: os.y_rad_expr, z: os.z_expr };
+    }
+    return { min: "0", max: "1", x: os.x_unitless_expr, y: os.y_unitless_expr, z: os.z_unitless_expr };
+  }
+
+  function renderOnshapeBox() {
+    const sel = getSelectedOnshape();
+    if (!sel) return;
+    $("eqOnshape").textContent =
+      `Min parameter: ${sel.min} | Max parameter: ${sel.max} | Number of Points: 300\n` +
+      `X = ${sel.x}\n` +
+      `Y = ${sel.y}\n` +
+      `Z = ${sel.z}`;
+  }
+
+  function bindSplitters() {
+    const root = document.documentElement;
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const saveSize = (key, val) => {
+      try { localStorage.setItem("cycloidal_layout_" + key, val); } catch { /* ignore */ }
+    };
+    const loadSize = (key, cssVar) => {
+      try {
+        const v = localStorage.getItem("cycloidal_layout_" + key);
+        if (v) root.style.setProperty(cssVar, v);
+      } catch { /* ignore */ }
+    };
+
+    loadSize("sidebarW", "--sidebar-w");
+    loadSize("drawerH", "--drawer-h");
+    loadSize("isoPanelW", "--iso-panel-w");
+    loadSize("vpColFrac", "--vp-col-frac");
+    loadSize("vpRowFrac", "--vp-row-frac");
+
+    const makeDrag = (elId, isRow, onStart, onMove) => {
+      const handle = $(elId);
+      if (!handle) return;
+      handle.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        handle.setPointerCapture(ev.pointerId);
+        handle.classList.add("dragging");
+        document.body.classList.add("resizing");
+        if (isRow) document.body.classList.add("resizing-row");
+        const ctx = onStart ? onStart(ev) : {};
+
+        const move = (mEv) => {
+          onMove(mEv, ctx);
+          renderViews();
+        };
+        const up = () => {
+          handle.classList.remove("dragging");
+          document.body.classList.remove("resizing", "resizing-row");
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", up);
+          handle.removeEventListener("pointercancel", up);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", up);
+        handle.addEventListener("pointercancel", up);
+      });
+    };
+
+    // 1. Sidebar width (left menu)
+    makeDrag("splitSidebar", false, null, (ev) => {
+      const w = clamp(ev.clientX, 220, Math.min(560, window.innerWidth * 0.45));
+      const val = `${Math.round(w)}px`;
+      root.style.setProperty("--sidebar-w", val);
+      saveSize("sidebarW", val);
+    });
+
+    // 2. Bottom drawer height
+    makeDrag("splitDrawer", true, null, (ev) => {
+      const h = clamp(window.innerHeight - ev.clientY, 70, Math.min(480, window.innerHeight * 0.58));
+      const val = `${Math.round(h)}px`;
+      root.style.setProperty("--drawer-h", val);
+      saveSize("drawerH", val);
+    });
+
+    // 3. Front <-> Side column ratio
+    makeDrag(
+      "splitVpCol",
+      false,
+      () => $("viewportsGrid").getBoundingClientRect(),
+      (ev, r) => {
+        const pct = clamp(((ev.clientX - r.left) / Math.max(1, r.width)) * 100, 22, 78);
+        const val = `${pct.toFixed(1)}%`;
+        root.style.setProperty("--vp-col-frac", val);
+        saveSize("vpColFrac", val);
+      }
+    );
+
+    // 4. Top 2D row <-> Bottom 3D Iso row ratio
+    makeDrag(
+      "splitVpRow",
+      true,
+      () => $("viewportsGrid").getBoundingClientRect(),
+      (ev, r) => {
+        const pct = clamp(((ev.clientY - r.top) / Math.max(1, r.height)) * 100, 22, 78);
+        const val = `${pct.toFixed(1)}%`;
+        root.style.setProperty("--vp-row-frac", val);
+        saveSize("vpRowFrac", val);
+      }
+    );
+
+    // 5. Isometric 3D "Piezas" panel width
+    makeDrag(
+      "splitIsoPanel",
+      false,
+      () => $("canvasIso3D").closest(".vp-iso").getBoundingClientRect(),
+      (ev, r) => {
+        const w = clamp(r.right - ev.clientX, 175, Math.min(420, r.width * 0.55));
+        const val = `${Math.round(w)}px`;
+        root.style.setProperty("--iso-panel-w", val);
+        saveSize("isoPanelW", val);
+      }
+    );
+  }
+
+  // ------------------------------------------------------------------
   // Bootstrap on pywebview ready
   // ------------------------------------------------------------------
   async function initApp() {
@@ -1900,6 +2196,20 @@
     state.dims = data.initial.dims;
     state.profile = data.initial.profile;
     state.equations = data.initial.equations;
+
+    // Load material presets for structural simulation
+    try {
+      const mData = await window.pywebview.api.get_materials();
+      const mats = (mData && mData.materials) || [];
+      ["simMatDisc", "simMatPin", "simMatShaft"].forEach((id, idx) => {
+        const msel = $(id);
+        if (!msel) return;
+        msel.innerHTML = mats.map((m) => `<option value="${m.id}">${m.name}</option>`).join("");
+        msel.value = idx === 1 ? "steel_52100" : "steel_4140";
+      });
+    } catch (e) {
+      console.warn("Materials load error:", e);
+    }
 
     syncDisplayedValues();
     updateAllUI();

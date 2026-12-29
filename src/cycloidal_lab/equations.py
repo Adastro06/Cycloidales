@@ -20,41 +20,47 @@ def build_equations(dims: CycloidalDimensions) -> tuple[str, OnshapeEquations]:
         f"y(t) = -{Rp:.4f}*sin(t) + {e:.5f}*sin({Z}*t) + {Rr_eff:.4f}*(sin(t) - {k1:.6f}*sin({Z}*t)) / denom(t)"
     )
 
-    # Onshape Parametric Curve (FeatureScript):
-    # - cos()/sin() REQUIEREN unidades angulares (*deg o *rad).
-    # - X, Y y Z REQUIEREN unidades de longitud (*mm).
-    # - Por defecto Min=0, Max=1 en "Parametric Curve 1", por eso usamos #t*360*deg.
-    ang_deg = "(#t*360*deg)"
-    denom_deg = f"sqrt(1 - 2*{k1:.6f}*cos({N}*{ang_deg}) + {k1**2:.6f})"
-    x_deg = (
-        f"({Rp:.4f}*cos({ang_deg}) - {e:.5f}*cos({Z}*{ang_deg}) "
-        f"- {Rr_eff:.4f}*(cos({ang_deg}) - {k1:.6f}*cos({Z}*{ang_deg}))/({denom_deg}))*mm"
+    # Forma base limpia en grados (t in [0, 1] -> 0..360 deg)
+    t_deg = "#t*360*deg"
+    denom_deg = f"sqrt(1 - 2*{k1:.6f}*cos({N}*{t_deg}) + {k1**2:.6f})"
+    x_bare_deg = (
+        f"{Rp:.4f}*cos({t_deg}) - {e:.5f}*cos({Z}*{t_deg}) "
+        f"- {Rr_eff:.4f}*(cos({t_deg}) - {k1:.6f}*cos({Z}*{t_deg}))/{denom_deg}"
     )
-    y_deg = (
-        f"(-{Rp:.4f}*sin({ang_deg}) + {e:.5f}*sin({Z}*{ang_deg}) "
-        f"+ {Rr_eff:.4f}*(sin({ang_deg}) - {k1:.6f}*sin({Z}*{ang_deg}))/({denom_deg}))*mm"
+    y_bare_deg = (
+        f"-{Rp:.4f}*sin({t_deg}) + {e:.5f}*sin({Z}*{t_deg}) "
+        f"+ {Rr_eff:.4f}*(sin({t_deg}) - {k1:.6f}*sin({Z}*{t_deg}))/{denom_deg}"
     )
 
-    # Variante alternativa en radianes (si se cambia Max parameter = 6.28318531)
-    ang_rad = "(#t*rad)"
-    denom_rad = f"sqrt(1 - 2*{k1:.6f}*cos({N}*{ang_rad}) + {k1**2:.6f})"
-    x_rad = (
-        f"({Rp:.4f}*cos({ang_rad}) - {e:.5f}*cos({Z}*{ang_rad}) "
-        f"- {Rr_eff:.4f}*(cos({ang_rad}) - {k1:.6f}*cos({Z}*{ang_rad}))/({denom_rad}))*mm"
+    # Forma con unidades (*mm) para scripts Parametric Curve que exigen longitud
+    x_mm_deg = f"({x_bare_deg})*mm"
+    y_mm_deg = f"({y_bare_deg})*mm"
+
+    # Forma en radianes (t in [0, 2*pi])
+    t_rad = "#t*rad"
+    denom_rad = f"sqrt(1 - 2*{k1:.6f}*cos({N}*{t_rad}) + {k1**2:.6f})"
+    x_bare_rad = (
+        f"{Rp:.4f}*cos({t_rad}) - {e:.5f}*cos({Z}*{t_rad}) "
+        f"- {Rr_eff:.4f}*(cos({t_rad}) - {k1:.6f}*cos({Z}*{t_rad}))/{denom_rad}"
     )
-    y_rad = (
-        f"(-{Rp:.4f}*sin({ang_rad}) + {e:.5f}*sin({Z}*{ang_rad}) "
-        f"+ {Rr_eff:.4f}*(sin({ang_rad}) - {k1:.6f}*sin({Z}*{ang_rad}))/({denom_rad}))*mm"
+    y_bare_rad = (
+        f"-{Rp:.4f}*sin({t_rad}) + {e:.5f}*sin({Z}*{t_rad}) "
+        f"+ {Rr_eff:.4f}*(sin({t_rad}) - {k1:.6f}*sin({Z}*{t_rad}))/{denom_rad}"
     )
 
     onshape = OnshapeEquations(
         t_min="0",
         t_max="1",
-        x_expr=x_deg,
-        y_expr=y_deg,
+        x_expr=x_mm_deg,
+        y_expr=y_mm_deg,
         z_expr="0*mm",
         t_max_rad=f"{2 * math.pi:.8f}",
-        x_rad_expr=x_rad,
-        y_rad_expr=y_rad,
+        x_rad_expr=f"({x_bare_rad})*mm",
+        y_rad_expr=f"({y_bare_rad})*mm",
+        x_unitless_expr=x_bare_deg,
+        y_unitless_expr=y_bare_deg,
+        z_unitless_expr="0",
+        x_unitless_rad_expr=x_bare_rad,
+        y_unitless_rad_expr=y_bare_rad,
     )
     return readable, onshape

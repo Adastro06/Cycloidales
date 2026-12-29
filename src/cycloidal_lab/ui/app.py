@@ -11,6 +11,7 @@ from ..equations import build_equations
 from ..exporters.dxf_exporter import export_dxf
 from ..geometry import calculate_dimensions, generate_profile_array
 from ..models import CycloidalInput
+from ..simulation import MATERIALS, run_simulation
 from ..utils.clipboard import copy_to_clipboard
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -181,6 +182,24 @@ class CycloidalAppAPI:
                     "onshape": onshape.to_dict(),
                 },
             }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def get_materials(self) -> dict[str, Any]:
+        return {"materials": [m.to_dict() for m in MATERIALS.values()]}
+
+    def simulate_design(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            params = CycloidalInput.from_dict(payload.get("params", {}))
+            return run_simulation(
+                params,
+                input_rpm=payload.get("input_rpm"),
+                input_torque_nm=payload.get("input_torque_nm"),
+                disc_material_id=str(payload.get("disc_material", "steel_4140")),
+                pin_material_id=str(payload.get("pin_material", "steel_52100")),
+                shaft_material_id=str(payload.get("shaft_material", "steel_4140")),
+                target_fs=float(payload.get("target_fs", 1.5)),
+            )
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
