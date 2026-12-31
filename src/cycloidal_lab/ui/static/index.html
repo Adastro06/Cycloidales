@@ -3,262 +3,354 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cycloidal Lab — Diseñador Técnico 2D</title>
+  <title>DriveCAD Studio — Estación de Diseño de Transmisiones Mecánicas</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- QUICK ACCESS TOP BAR (Inventor QAT) -->
+    <!-- QUICK ACCESS TOOLBAR (Inventor / SolidWorks QAT) -->
     <header class="topbar">
       <div class="brand-group">
-        <button id="btnToggleSidebar" class="btn icon-only" title="Mostrar/ocultar Navegador izquierdo">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        <button id="btnToggleSidebar" class="btn icon-only" title="Mostrar/ocultar Navegador CAD">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
         </button>
         <div class="brand-logo" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
             <circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2"/>
-            <path d="M12 6c1.5 0 2.2 1.8 3.6 1.8s2-1.2 3.1-.3.3 2.5 1.1 3.7 2.2 1.1 2.2 2.5-1.5 1.7-2.2 2.9-.1 2.8-1.2 3.6-2-.4-3.3-.2-1.9 1.9-3.3 1.9-2-1.7-3.3-1.9-2.2 1-3.3.2-.5-2.4-1.2-3.6-2.2-1.5-2.2-2.9 1.4-1.3 2.2-2.5-.1-2.8 1.1-3.7 1.7.3 3.1.3S10.5 6 12 6z" transform="scale(0.68) translate(5.6, 5.1)" />
-            <circle cx="12" cy="12" r="2.2"/>
+            <circle cx="12" cy="12" r="3.2"/>
           </svg>
         </div>
-        <div class="brand-title">Cycloidal Lab</div>
+        <div class="brand-title">DriveCAD <span class="brand-pro">Studio</span></div>
+
+        <!-- Multi-Transmission Module Selector (Design Accelerator Hub) -->
+        <button id="btnModuleHub" class="module-pill" title="Cambiar módulo de transmisión (Cicloidal, Planetario, Corona Sin Fin, Helicoidal)">
+          <span class="mod-dot"></span>
+          <span id="activeModuleLabel">Reductor Cicloidal</span>
+          <span style="opacity:.65;font-size:10px;">▾</span>
+        </button>
+
+        <div class="qat-sep"></div>
+
+        <!-- Standard CAD QAT Icons -->
+        <button id="btnOpenWizard" class="btn sm" title="Nuevo diseño guiado paso a paso">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          Asistente
+        </button>
+        <button id="btnLoadJson" class="btn icon-only" title="Abrir proyecto (.json)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button id="btnSaveJson" class="btn icon-only" title="Guardar proyecto (Ctrl+S)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        </button>
+        <button id="btnUndo" class="btn icon-only" disabled title="Deshacer cambio de parámetro (Ctrl+Z)">↶</button>
+        <button id="btnRedo" class="btn icon-only" disabled title="Rehacer cambio de parámetro (Ctrl+Y)">↷</button>
+
         <div id="topSpecBadge" class="brand-sub mono">i=10:1 · N=10 · Z=11 · 2 discos</div>
-        <button id="topStatusPill" class="status-pill ok" title="Ver diagnósticos de ingeniería">
+        <button id="topStatusPill" class="status-pill ok" title="Ver diagnósticos geométricos y mecánicos">
           <span class="dot" style="background:currentColor"></span>
           <span id="topStatusText">Diseño válido</span>
         </button>
       </div>
 
       <div class="topbar-actions">
-        <button id="btnLoadJson" class="btn sm" title="Abrir archivo de diseño (.json)">Abrir</button>
-        <button id="btnSaveJson" class="btn sm" title="Guardar parámetros del diseño (.json)">Guardar</button>
-        <button id="btnTheme" class="btn icon-only" title="Cambiar tema Oscuro CAD / Plano Blanco ISO (T)">
-          <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <button id="btnTheme" class="btn icon-only" title="Alternar tema Oscuro AutoCAD / Papel Técnico Blanco ISO (T)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+        </button>
+        <button id="btnQuickSim" class="btn sim-btn" title="Ejecutar análisis CAE de resistencia, contacto Hertz y vida ISO 281">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Análisis CAE
         </button>
         <div class="dropdown" id="dxfDropdown">
-          <button id="btnDxfMenu" class="btn primary sm">
+          <button id="btnDxfMenu" class="btn primary">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Exportar DXF ▾
+            Exportar CAD ▾
           </button>
           <div class="dropdown-menu">
             <button class="dropdown-item" data-dxf-mode="drawing">
-              <strong>Plano Técnico 2D Completo (.dxf)</strong>
-              <span>Vista frontal + corte lateral A-A con rayado, ejes y notas</span>
+              <strong>Plano Técnico 2D (.dxf)</strong>
+              <span>Frontal + Corte A-A, cotas ISO, ejes y tabla</span>
             </button>
             <button class="dropdown-item" data-dxf-mode="profile">
-              <strong>Solo Perfil CNC / CAD 1:1 (.dxf)</strong>
-              <span>Disco cicloidal, corona de pines y barrenos listos para corte</span>
+              <strong>Perfil CNC 1:1 (.dxf)</strong>
+              <span>Geometría limpia 1:1 para láser, electroerosión o boceto CAD</span>
+            </button>
+            <button class="dropdown-item" data-xyz-fmt="sldcrv">
+              <strong>Curva XYZ SolidWorks / Inventor (.txt)</strong>
+              <span>Nube cerrada X Y Z (mm) para Curve Through XYZ Points</span>
+            </button>
+            <button class="dropdown-item" data-xyz-fmt="csv">
+              <strong>Tabla de Coordenadas CNC (.csv)</strong>
+              <span>Coordenadas de alta precisión para CAM / CMM</span>
             </button>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- INVENTOR-STYLE RIBBON (Simplified + Always-Visible Simulation Bar) -->
-    <nav class="inv-ribbon" aria-label="Cinta de herramientas">
+    <!-- INVENTOR / SOLIDWORKS COMMAND RIBBON -->
+    <nav class="inv-ribbon" aria-label="Cinta de comandos CAD">
       <div class="inv-ribbon-tabs">
-        <button class="inv-tab-btn active" data-ribbon-tab="design">Diseño</button>
-        <button class="inv-tab-btn" data-ribbon-tab="view">Vista</button>
-        <button class="inv-tab-btn" data-ribbon-tab="export">Exportar</button>
+        <button class="inv-tab-btn active" data-ribbon-tab="model">1. Modelo</button>
+        <button class="inv-tab-btn" data-ribbon-tab="draft2d">2. Acotación 2D</button>
+        <button class="inv-tab-btn" data-ribbon-tab="view">3. Vistas y 3D</button>
+        <button class="inv-tab-btn" data-ribbon-tab="manufacture">4. Exportar</button>
 
-        <!-- ALWAYS-VISIBLE KINEMATIC SIMULATION BAR -->
-        <div class="inv-ribbon-sim" title="Simulación cinemática en vivo (Espacio para reproducir/pausar)">
+        <!-- ALWAYS-VISIBLE MULTI-TURN KINEMATIC PLAYER -->
+        <div class="inv-ribbon-sim" title="Simulación cinemática multi-vuelta (Espacio para reproducir/pausar)">
           <button id="btnPlay" class="vp-btn" style="border:none;background:transparent;width:22px;height:22px;" title="Reproducir / Pausar (Espacio)">
-            <svg id="playIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <svg id="playIcon" width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           </button>
-          <input id="angleSlider" class="anim-slider" type="range" min="0" max="360" step="1" value="0" />
-          <span id="angleLabel" class="anim-angle mono">0°</span>
-          <button id="btnSpeed" class="auto-chip on" title="Cambiar velocidad de animación">1×</button>
-        </div>
-
-        <div class="inv-ribbon-right">
-          <button id="btnQuickSim" class="inv-pill-cta" title="Simular resistencia, contacto Hertz y vida de rodamientos">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            Simular
-          </button>
-          <button id="btnOpenWizard" class="inv-pill-btn" title="Abrir asistente guiado de diseño">Asistente</button>
+          <input id="angleSlider" class="anim-slider" type="range" min="0" max="3600" step="1" value="0" title="Desliza hasta 1 vuelta completa de salida (360° × i)" />
+          <input id="angleInput" class="num-input" style="width:58px;height:19px;font-size:10.5px;padding:0 4px;" type="number" step="1" value="0" title="Escribe cualquier ángulo exacto de entrada (°)" />
+          <span id="angleLabel" class="anim-angle mono" style="min-width:12px;">°</span>
+          <span id="angleTurnsInfo" class="mono" style="font-size:9.8px;color:var(--text-muted);white-space:nowrap;">0.00 rev</span>
+          <button id="btnSpeed" class="auto-chip on" title="Velocidad de giro">1×</button>
         </div>
       </div>
 
       <div class="inv-ribbon-body">
-        <!-- TAB: DISEÑO -->
-        <div class="inv-ribbon-pane active" data-ribbon-pane="design">
+        <!-- TAB 1: MODELO -->
+        <div class="inv-ribbon-pane active" data-ribbon-pane="model">
           <div class="inv-panel">
             <div class="inv-panel-content">
-              <select id="presetSelect" class="preset-select inv-preset" title="Cargar plantilla predefinida"></select>
+              <select id="presetSelect" class="preset-select inv-preset" title="Plantillas de ingeniería preconfiguradas"></select>
             </div>
-            <div class="inv-panel-label">Plantilla</div>
+            <div class="inv-panel-label">Plantilla Base</div>
           </div>
           <div class="inv-panel">
             <div class="inv-panel-content">
-              <button class="chip" data-stage="1" title="Paso 1: Carcasa y pines de la corona">1. Corona</button>
-              <button class="chip" data-stage="2" title="Paso 2: Perfil del disco cicloidal">2. Disco</button>
-              <button class="chip" data-stage="3" title="Paso 3: Pines y barrenos de salida">3. Salida</button>
-              <button class="chip on" data-stage="4" title="Paso 4: Ensamble completo">4. Completo</button>
+              <button class="chip" data-stage="1" title="Etapa 1: Carcasa y pines de corona">1. Corona</button>
+              <button class="chip" data-stage="2" title="Etapa 2: Perfil cicloidal">2. Disco</button>
+              <button class="chip" data-stage="3" title="Etapa 3: Mecanismo de salida">3. Salida</button>
+              <button class="chip on" data-stage="4" title="Etapa 4: Ensamble completo">4. Ensamble</button>
+            </div>
+            <div class="inv-panel-label">Secuencia Constructiva</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button id="btnAutoOptimize" class="btn sm" title="Restaurar Rr y Rsal óptimos automáticamente para maximizar paredes del disco">
+                ✦ Auto-equilibrar Rr / Rsal
+              </button>
+              <button id="btnFlipArrangement" class="btn sm" title="Alternar entre salida por flecha (carcasa fija) y salida por carcasa (discos fijos)">
+                ⇄ Invertir Flecha/Carcasa
+              </button>
+            </div>
+            <div class="inv-panel-label">Acelerador de Diseño</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button id="btnRibbonSim" class="btn sm primary" title="Abrir simulador de esfuerzos Hertz, flexión y vida L10h">⚡ Esfuerzos / L10h</button>
+              <button id="btnRibbonBom" class="btn sm" title="Ver Lista de Materiales (BOM) y masas">📦 Lista BOM</button>
+            </div>
+            <div class="inv-panel-label">Validación</div>
+          </div>
+        </div>
+
+        <!-- TAB 2: BOCETO Y COTAS 2D (AutoCAD Mechanical / SolidWorks Drawing) -->
+        <div class="inv-ribbon-pane" data-ribbon-pane="draft2d">
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button class="chip on" data-cad-tool="select" title="Seleccionar piezas o mover vista (Esc)">⌖ Seleccionar</button>
+              <button class="chip" data-cad-tool="zoom_win" title="Zoom Ventana: arrastra un rectángulo para ampliar detalle (W)">🔍 Ventana</button>
+            </div>
+            <div class="inv-panel-label">Cursor</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button class="chip" data-cad-tool="dim_linear" title="Cota lineal persistente (Horizontal, Vertical o Alineada según arrastres el cursor)">📏 Cota Lineal</button>
+              <button class="chip" data-cad-tool="dim_radial" title="Cota de Radio y Diámetro persistente (Centro → Borde)">◯ Cota Ø / R</button>
+              <button class="chip" data-cad-tool="dim_angle" title="Cota angular persistente (Punto A → Vértice → Punto C)">∠ Cota Ángulo</button>
+              <button class="chip" data-cad-tool="leader_note" title="Nota con directriz (Leader) para tolerancias o acabados (ej. H7/g6, 58 HRC)">💬 Directriz</button>
+            </div>
+            <div class="inv-panel-label">Acotar Plano 2D</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button class="chip" data-cad-tool="xline" title="Línea auxiliar de construcción (XLine Horizontal/Vertical/Libre con F8 ORTHO)">┼ Línea Guía</button>
+              <button class="chip" data-cad-tool="ccircle" title="Círculo auxiliar de construcción (Centro → Radio) para verificar envolventes">◌ Círculo Guía</button>
             </div>
             <div class="inv-panel-label">Construcción</div>
           </div>
           <div class="inv-panel">
             <div class="inv-panel-content">
-              <button class="chip on" data-measure="pan" title="Seleccionar piezas en cualquier vista / Mover (Esc)">⌖ Seleccionar</button>
-              <button class="chip" data-measure="distance" title="Medir distancia entre 2 puntos">📏 Dist.</button>
-              <button class="chip" data-measure="angle" title="Medir ángulo entre 3 puntos (A-Vértice-C)">∠ Ángulo</button>
-              <button class="chip" data-measure="radius" title="Medir radio y diámetro (Centro-Borde)">◯ Radio / Ø</button>
-              <div class="snap-split" id="snapSplit">
-                <button id="btnSnap" class="chip on snap-main" title="Activar/desactivar ajuste a objetos OSNAP (AutoCAD)">Snap</button>
-                <button id="btnSnapArrow" class="chip on snap-arrow" title="Elegir modos de ajuste OSNAP (Punto final, Centro, Cuadrante...)">▾</button>
-                <div id="snapMenu" class="snap-menu hidden" role="menu" aria-label="Modos de ajuste OSNAP">
-                  <div class="snap-menu-head">Ajuste a objetos (OSNAP)</div>
-                  <label class="snap-opt"><input type="checkbox" data-osnap="endpoint" checked /> <span class="snap-ico">□</span> Punto final</label>
-                  <label class="snap-opt"><input type="checkbox" data-osnap="midpoint" checked /> <span class="snap-ico">△</span> Punto medio</label>
-                  <label class="snap-opt"><input type="checkbox" data-osnap="center" checked /> <span class="snap-ico">○</span> Centro</label>
-                  <label class="snap-opt"><input type="checkbox" data-osnap="quadrant" checked /> <span class="snap-ico">◇</span> Cuadrante</label>
-                  <label class="snap-opt"><input type="checkbox" data-osnap="intersection" checked /> <span class="snap-ico">×</span> Intersección</label>
-                  <label class="snap-opt"><input type="checkbox" data-osnap="nearest" /> <span class="snap-ico">⧗</span> Más cercano</label>
-                  <div class="cad-ctx-sep"></div>
-                  <div class="snap-menu-foot">
-                    <button id="btnSnapAll" type="button" class="btn sm">Todos</button>
-                    <button id="btnSnapNone" type="button" class="btn sm">Ninguno</button>
-                  </div>
-                </div>
-              </div>
-              <button id="btnClearMeasures" class="btn sm" title="Borrar todas las mediciones 2D">Limpiar</button>
+              <button class="chip" data-cad-tool="measure_dist" title="Medición rápida de distancia ΔX, ΔY y ángulo">📐 Medir</button>
+              <button id="btnMeshContact" class="chip" title="Inspector de engrane: muestra puntos de contacto, vectores normales de fuerza y línea de acción">🔬 Contacto</button>
+              <button id="btnClearUser2D" class="btn sm" title="Borrar cotas manuales, guías y mediciones del usuario">Limpiar 2D</button>
             </div>
-            <div class="inv-panel-label">Medir 2D</div>
+            <div class="inv-panel-label">Inspección</div>
           </div>
         </div>
 
-        <!-- TAB: VISTA -->
+        <!-- TAB 3: VISTA Y SECCIÓN -->
         <div class="inv-ribbon-pane" data-ribbon-pane="view">
           <div class="inv-panel">
             <div class="inv-panel-content">
-              <button class="chip on" data-layout="triple" title="Vista frontal, lateral e isométrica 3D">3 Vistas</button>
-              <button class="chip" data-layout="split" title="Frontal y lateral lado a lado">2D</button>
-              <button class="chip" data-layout="front" title="Solo vista frontal">Frontal</button>
-              <button class="chip" data-layout="side" title="Solo corte lateral A-A">Lateral</button>
-              <button class="chip" data-layout="iso" title="Solo vista isométrica 3D">3D Iso</button>
-              <button id="btnFitAll" class="btn sm" title="Ajustar ambas vistas a la pantalla (F)">Ajustar</button>
-            </div>
-            <div class="inv-panel-label">Distribución</div>
-          </div>
-          <div class="inv-panel">
-            <div class="inv-panel-content">
-              <button class="chip on" data-layer="dims" title="Mostrar/ocultar cotas técnicas (D)">Cotas</button>
-              <button class="chip on" data-layer="fabDims" title="Mostrar cotas de fabricación">Fab.</button>
-              <button class="chip on" data-layer="axes" title="Mostrar ejes ISO y círculos primitivos">Ejes ISO</button>
-              <button class="chip on" data-layer="hatch" title="Mostrar rayado de sección ISO">Rayado</button>
-            </div>
-            <div class="inv-panel-label">Anotaciones</div>
-          </div>
-          <div class="inv-panel">
-            <div class="inv-panel-content">
-              <button class="chip" data-cut-type="0">Ninguno</button>
-              <button class="chip on" data-cut-type="1">1/4</button>
-              <button class="chip" data-cut-type="2">1/2</button>
-              <button class="chip" data-cut-type="3">Axial</button>
-              <input id="isoExplodeSlider" style="width:74px;margin-left:4px;" type="range" min="0" max="100" step="1" value="0" title="Vista explosionada 3D" />
-              <span id="isoExplodeVal" class="mono" style="font-size:10.5px;min-width:28px;">0%</span>
-            </div>
-            <div class="inv-panel-label">Corte 3D y Explosión</div>
-          </div>
-          <div class="inv-panel">
-            <div class="inv-panel-content">
-              <button id="btnWinBrowser" class="chip on" title="Mostrar/ocultar Navegador izquierdo">Navegador</button>
-              <button id="btnWinDrawer" class="chip on" title="Mostrar/ocultar Panel de Resumen, Cotas y Fase">Resumen</button>
-              <button id="btnShowAllAll" class="btn sm" title="Mostrar todas las piezas en todas las vistas">Mostrar todas</button>
+              <button class="chip on" data-layout="triple" title="Vista frontal, corte A-A e isométrica 3D">3 Vistas</button>
+              <button class="chip" data-layout="split" title="Vistas técnicas 2D lado a lado">2D Doble</button>
+              <button class="chip" data-layout="front" title="Maximizar vista frontal">Frontal</button>
+              <button class="chip" data-layout="side" title="Maximizar corte axial A-A">Corte A–A</button>
+              <button class="chip" data-layout="iso" title="Maximizar modelo 3D">3D</button>
+              <button id="btnFitAll" class="btn sm" title="Encuadrar todo (F o doble clic central)">Ajustar</button>
             </div>
             <div class="inv-panel-label">Ventanas</div>
           </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button class="chip on" data-vstyle="shaded_edges" title="Sombreado con aristas vivas estilo SolidWorks / Inventor">Aristas CAD</button>
+              <button class="chip" data-vstyle="shaded" title="Sombreado suave sin aristas">Sombreado</button>
+              <button class="chip" data-vstyle="xray" title="Rayos X translúcido para inspeccionar interiores">Rayos X</button>
+              <button class="chip" data-vstyle="wireframe" title="Estructura alámbrica técnica">Alámbrico</button>
+            </div>
+            <div class="inv-panel-label">Estilo Visual 3D</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button class="chip" data-cut-type="0">Sin corte</button>
+              <button class="chip on" data-cut-type="1">1/4</button>
+              <button class="chip" data-cut-type="2">1/2</button>
+              <button class="chip" data-cut-type="3">Axial</button>
+              <input id="isoExplodeSlider" style="width:70px;margin-left:4px;" type="range" min="0" max="100" step="1" value="0" title="Explosión axial del ensamble 3D" />
+              <span id="isoExplodeVal" class="mono" style="font-size:10.5px;min-width:28px;">0%</span>
+            </div>
+            <div class="inv-panel-label">Sección y Explosión 3D</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button class="chip on" data-layer="dims" title="Cotas principales de diseño (D)">Cotas</button>
+              <button class="chip" data-layer="fabDims" title="Mostrar todas las cotas detalladas de fabricación">Cotas Fab.</button>
+              <button class="chip on" data-layer="axes" title="Líneas de centro y círculos primitivos ISO">Ejes</button>
+              <button class="chip on" data-layer="hatch" title="Rayado de corte ISO">Rayado</button>
+              <button id="btnShowAllAll" class="btn sm" title="Restaurar visibilidad de todas las piezas">Ver todo</button>
+            </div>
+            <div class="inv-panel-label">Anotaciones 2D</div>
+          </div>
         </div>
 
-        <!-- TAB: EXPORTAR -->
-        <div class="inv-ribbon-pane" data-ribbon-pane="export">
+        <!-- TAB 4: MANUFACTURA Y DATOS -->
+        <div class="inv-ribbon-pane" data-ribbon-pane="manufacture">
           <div class="inv-panel">
             <div class="inv-panel-content">
               <button class="btn sm primary" data-dxf-mode="drawing">DXF Plano 2D</button>
-              <button class="btn sm" data-dxf-mode="profile">DXF Perfil CNC 1:1</button>
+              <button class="btn sm" data-dxf-mode="profile">DXF CNC 1:1</button>
               <button id="btnExportSvg" class="btn sm">Lámina SVG</button>
             </div>
-            <div class="inv-panel-label">CAD / Planos</div>
+            <div class="inv-panel-label">Planos y Corte</div>
           </div>
           <div class="inv-panel">
             <div class="inv-panel-content">
-              <button id="btnExportLoadJson" class="btn sm">Abrir JSON</button>
-              <button id="btnExportSaveJson" class="btn sm">Guardar JSON</button>
-            </div>
-            <div class="inv-panel-label">Proyecto</div>
-          </div>
-          <div class="inv-panel">
-            <div class="inv-panel-content">
+              <button class="btn sm" data-xyz-fmt="sldcrv" title="Exportar curva cerrada X Y Z en mm para SolidWorks / Inventor">XYZ SolidWorks (.txt)</button>
+              <button class="btn sm" data-xyz-fmt="csv" title="Exportar tabla CSV de coordenadas XY">Tabla CNC (.csv)</button>
               <button id="btnGoEquations" class="btn sm">Ecuaciones Onshape</button>
-              <button id="btnGoAssembly" class="btn sm">Guía Fase / Mates</button>
             </div>
-            <div class="inv-panel-label">Referencias</div>
+            <div class="inv-panel-label">Puente CAD 3D</div>
+          </div>
+          <div class="inv-panel">
+            <div class="inv-panel-content">
+              <button id="btnGoBom" class="btn sm">Lista BOM y Masas</button>
+              <button id="btnGoAssembly" class="btn sm">Ensamblaje y Fase</button>
+            </div>
+            <div class="inv-panel-label">Ingeniería</div>
           </div>
         </div>
       </div>
     </nav>
 
-    <!-- WORKSPACE -->
+    <!-- MAIN CAD WORKSPACE -->
     <div id="workspace" class="workspace">
-      <!-- LEFT MODEL BROWSER (SINGLE unified visibility panel for ALL views) -->
+      <!-- LEFT FEATUREMANAGER / MODEL BROWSER + FX TABLE -->
       <aside class="sidebar">
         <div class="browser-tabs">
-          <button class="browser-tab active" data-browser-tab="params">Parámetros</button>
-          <button class="browser-tab" data-browser-tab="model">Piezas (todas)</button>
+          <button class="browser-tab active" data-browser-tab="tree" title="Árbol del ensamble y propiedades contextuales (estilo SolidWorks)">Árbol CAD</button>
+          <button class="browser-tab" data-browser-tab="params" title="Controles paramétricos agrupados">Parámetros</button>
+          <button class="browser-tab" data-browser-tab="fx" title="Tabla de parámetros y ecuaciones (estilo Autodesk Inventor fx)">Tabla fx</button>
         </div>
-        <div id="browserPaneParams" class="sidebar-scroll">
-          <div id="sidebarControls"></div>
-        </div>
-        <div id="browserPaneModel" class="sidebar-scroll hidden">
-          <div class="model-hint">Ocultar (👁) aplica a <b>todas las vistas</b> (Frontal, Lateral y 3D). Cortar (✂) define el corte 3D por pieza. También puedes usar clic derecho en cualquier vista.</div>
+
+        <!-- PANE 1: SOLIDWORKS-STYLE FEATURE TREE + CONTEXTUAL PROPERTY MANAGER -->
+        <div id="browserPaneTree" class="sidebar-scroll">
+          <div class="tree-assy-root">
+            <span class="tree-assy-ico">📦</span>
+            <div class="tree-assy-meta">
+              <strong id="treeAssyName">Ensamble_Cicloidal</strong>
+              <span id="treeAssySub" class="mono">9 componentes · Activo</span>
+            </div>
+          </div>
           <div id="modelTreeList" class="model-tree-list"></div>
           <div class="model-tree-foot">
-            <button id="btnModelShowAll" class="btn sm">Ver todas</button>
-            <button id="btnModelCutHousing" class="btn sm">Solo carcasa</button>
-            <button id="btnModelCutAll" class="btn sm">Cortar todo</button>
-            <button id="btnModelCutNone" class="btn sm">Sin corte</button>
+            <button id="btnModelShowAll" class="btn sm">Mostrar todo</button>
+            <button id="btnModelCutHousing" class="btn sm">Corte carcasa</button>
+          </div>
+
+          <!-- Contextual PropertyManager for Selected Component -->
+          <div id="ctxPropManager" class="ctx-prop-box">
+            <div class="ctx-prop-head">
+              <span id="ctxPropTitle">Propiedades · Corona y Perfil</span>
+              <span class="ctx-prop-tag">Edición directa</span>
+            </div>
+            <div id="ctxPropFields" class="ctx-prop-fields"></div>
           </div>
         </div>
+
+        <!-- PANE 2: FULL GROUPED PARAMETERS -->
+        <div id="browserPaneParams" class="sidebar-scroll hidden">
+          <div id="sidebarControls"></div>
+        </div>
+
+        <!-- PANE 3: INVENTOR-STYLE FX PARAMETERS TABLE -->
+        <div id="browserPaneFx" class="sidebar-scroll hidden">
+          <input id="fxFilterInput" class="fx-search" type="search" placeholder="Filtrar parámetro o símbolo (ej. Rp, e, K1, t)..." />
+          <table class="fx-table">
+            <thead>
+              <tr>
+                <th>Parámetro</th>
+                <th>Ecuación / Valor</th>
+                <th>Unid.</th>
+              </tr>
+            </thead>
+            <tbody id="fxTableBody"></tbody>
+          </table>
+        </div>
       </aside>
-      <div id="splitSidebar" class="splitter splitter-v" title="Arrastrar para cambiar el ancho del Navegador"></div>
 
-      <!-- MAIN AREA -->
+      <div id="splitSidebar" class="splitter splitter-v" title="Arrastrar para redimensionar el Navegador CAD"></div>
+
+      <!-- CENTER VIEWPORTS + BOTTOM ENGINEERING PANEL -->
       <main id="mainArea" class="main-area">
-
-        <!-- Dual 2D + 3D Isometric Viewports -->
         <section id="viewportsGrid" class="viewports-grid layout-triple">
-          <!-- FRONT VIEW -->
-          <div class="viewport-card vp-front">
+          <!-- FRONT VIEW (2D AutoCAD / Drawing) -->
+          <div class="viewport-card vp-front" data-vp="front">
             <div class="vp-header">
               <div class="vp-title-badge">
-                VISTA FRONTAL <span>· Sección normal al eje</span>
+                VISTA FRONTAL <span>· Plano XY (1:1)</span>
               </div>
               <div class="vp-tools">
+                <button class="vp-btn" data-vp-tool="zoom_win" data-vp-target="front" title="Zoom ventana (W)">🔍</button>
                 <button class="vp-btn" data-zoom-view="front" data-zoom-dir="in" title="Acercar">+</button>
                 <button class="vp-btn" data-zoom-view="front" data-zoom-dir="out" title="Alejar">−</button>
-                <button class="vp-btn" data-zoom-view="front" data-zoom-dir="fit" title="Centrar vista frontal">⌖</button>
+                <button class="vp-btn" data-zoom-view="front" data-zoom-dir="fit" title="Encuadrar vista (doble clic central)">⌖</button>
+                <button class="vp-btn" data-max-view="front" title="Maximizar / restaurar vista">⛶</button>
               </div>
             </div>
             <svg id="svgFront" class="vp-svg" xmlns="http://www.w3.org/2000/svg"></svg>
             <div class="vp-footer">
               <span id="frontScaleInfo" class="vp-pill mono">Zoom 100%</span>
-              <span id="frontKinInfo" class="vp-pill mono">θ_ent = 0.0° · θ_sal = 0.0°</span>
+              <span id="frontKinInfo" class="vp-pill mono">θ_ent = 0° · θ_sal = 0.0°</span>
             </div>
           </div>
 
-          <div id="splitVpCol" class="splitter splitter-vp-v" title="Arrastrar para ajustar proporción entre Vista Frontal y Lateral"></div>
+          <div id="splitVpCol" class="splitter splitter-vp-v" title="Arrastrar para ajustar proporción entre Vista Frontal y Corte A-A"></div>
 
-          <!-- SIDE VIEW -->
-          <div class="viewport-card vp-side">
+          <!-- SIDE VIEW (Corte A-A) -->
+          <div class="viewport-card vp-side" data-vp="side">
             <div class="vp-header">
               <div class="vp-title-badge">
-                VISTA LATERAL <span>· Corte axial A–A</span>
+                CORTE AXIAL A–A <span>· Plano ZY</span>
               </div>
               <div class="vp-tools">
+                <button class="vp-btn" data-vp-tool="zoom_win" data-vp-target="side" title="Zoom ventana (W)">🔍</button>
                 <button class="vp-btn" data-zoom-view="side" data-zoom-dir="in" title="Acercar">+</button>
                 <button class="vp-btn" data-zoom-view="side" data-zoom-dir="out" title="Alejar">−</button>
-                <button class="vp-btn" data-zoom-view="side" data-zoom-dir="fit" title="Centrar vista lateral">⌖</button>
+                <button class="vp-btn" data-zoom-view="side" data-zoom-dir="fit" title="Encuadrar vista (doble clic central)">⌖</button>
+                <button class="vp-btn" data-max-view="side" title="Maximizar / restaurar vista">⛶</button>
               </div>
             </div>
             <svg id="svgSide" class="vp-svg" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -268,116 +360,140 @@
             </div>
           </div>
 
-          <div id="splitVpRow" class="splitter splitter-vp-h" title="Arrastrar para ajustar altura entre vistas 2D y vista 3D Isométrica"></div>
+          <div id="splitVpRow" class="splitter splitter-vp-h" title="Arrastrar para ajustar altura entre planos 2D y modelo 3D"></div>
 
-          <!-- 3D ISOMETRIC VIEW -->
-          <div class="viewport-card vp-iso">
+          <!-- 3D ISOMETRIC CAD VIEWPORT -->
+          <div class="viewport-card vp-iso" data-vp="iso">
             <div class="vp-header">
               <div class="vp-title-badge">
-                VISTA ISOMÉTRICA 3D <span>· Cortes y piezas interactivas</span>
+                MODELO 3D <span>· Sombreado con aristas y sección activa</span>
               </div>
               <div class="vp-tools">
-                <button class="vp-btn vp-btn-wide" data-iso-preset="iso" title="Vista isométrica">Iso</button>
-                <button class="vp-btn vp-btn-wide" data-iso-preset="front" title="Vista frontal 3D">F</button>
-                <button class="vp-btn vp-btn-wide" data-iso-preset="side" title="Vista lateral 3D">L</button>
+                <button class="vp-btn vp-btn-wide" data-iso-preset="iso" title="Vista Isométrica">Iso</button>
+                <button class="vp-btn vp-btn-wide" data-iso-preset="front" title="Alzado / Frontal">Alz</button>
+                <button class="vp-btn vp-btn-wide" data-iso-preset="side" title="Perfil derecho">Der</button>
+                <button class="vp-btn vp-btn-wide" data-iso-preset="top" title="Planta / Superior">Sup</button>
+                <button class="vp-btn" data-max-view="iso" title="Maximizar / restaurar vista 3D">⛶</button>
               </div>
             </div>
             <div class="iso-body">
               <canvas id="canvasIso3D" class="iso-canvas"></canvas>
+              <!-- Interactive Inventor/AutoCAD ViewCube + Axis Triad -->
+              <div class="viewcube-hud" aria-label="Cubo de vistas 3D">
+                <div class="vc-ring">
+                  <button class="vc-home" data-iso-preset="iso" title="Ir a Isométrica">⌂</button>
+                  <button class="vc-face vc-top" data-iso-preset="top">SUP</button>
+                  <div class="vc-mid">
+                    <button class="vc-face" data-iso-preset="left">IZQ</button>
+                    <button class="vc-face vc-front" data-iso-preset="front">FRENTE</button>
+                    <button class="vc-face" data-iso-preset="side">DER</button>
+                  </div>
+                  <button class="vc-face vc-bot" data-iso-preset="back">POST</button>
+                </div>
+                <svg id="svgTriad3D" class="vc-triad" viewBox="-32 -32 64 64"></svg>
+              </div>
             </div>
             <div class="vp-footer" style="right:10px;">
-              <span class="vp-pill">Clic: Seleccionar pieza · Arrastrar: Rotar · Shift/Der: Mover · Rueda: Zoom</span>
+              <span id="isoStyleInfo" class="vp-pill mono">Aristas CAD · Corte 1/4</span>
             </div>
           </div>
         </section>
 
-        <div id="splitDrawer" class="splitter splitter-h" title="Arrastrar para cambiar la altura del panel inferior"></div>
+        <div id="splitDrawer" class="splitter splitter-h" title="Arrastrar para redimensionar panel de ingeniería"></div>
 
-        <!-- Bottom Technical Drawer -->
+        <!-- BOTTOM ENGINEERING PANEL -->
         <section class="drawer">
           <div class="drawer-tabs">
             <div class="tab-list">
-              <button class="tab-btn active" data-tab="summary">Resumen y Cotas</button>
+              <button class="tab-btn active" data-tab="summary">Resumen</button>
               <button class="tab-btn" data-tab="assembly">
-                Fase / Ensamble <span id="asmBadge" class="tab-count">2D</span>
+                Ensamblaje y Fase <span id="asmBadge" class="tab-count">2D</span>
               </button>
-              <button class="tab-btn" data-tab="measures">
-                Medidas <span id="measureCount" class="tab-count">0</span>
+              <button class="tab-btn" data-tab="bom">
+                Lista BOM <span id="bomMassBadge" class="tab-count">0 g</span>
               </button>
               <button class="tab-btn" data-tab="diagnostics">
                 Diagnósticos <span id="diagBadge" class="tab-count">0</span>
               </button>
-              <button class="tab-btn" data-tab="equations">Ecuaciones / Onshape</button>
-              <button class="tab-btn" data-tab="titleblock">Ficha Técnica</button>
+              <button class="tab-btn" data-tab="equations">
+                CAD / Onshape <span id="measureCount" class="tab-count">0</span>
+              </button>
             </div>
-            <button id="btnToggleDrawer" class="btn sm" title="Contraer/expandir panel inferior">▾ Ocultar</button>
+            <button id="btnToggleDrawer" class="btn sm" title="Contraer o expandir panel inferior">▾ Panel</button>
           </div>
+
           <div class="drawer-content">
             <div id="tab-summary" class="tab-pane active">
               <div id="kpiGrid" class="kpi-grid"></div>
             </div>
+
+            <div id="tab-bom" class="tab-pane">
+              <div class="bom-head-bar">
+                <span id="bomSummaryText" class="mono" style="font-size:11.5px;color:var(--text-muted);"></span>
+                <button id="btnCopyBom" class="btn sm">Copiar tabla BOM (CSV)</button>
+              </div>
+              <table class="tb-table bom-table">
+                <thead>
+                  <tr>
+                    <th style="width:42px;">Ítem</th>
+                    <th style="width:82px;">Código</th>
+                    <th>Componente</th>
+                    <th style="width:52px;">Cant.</th>
+                    <th>Dimensiones nominales</th>
+                    <th>Material sugerido</th>
+                    <th style="width:84px;">Masa unit.</th>
+                    <th style="width:86px;">Masa total</th>
+                  </tr>
+                </thead>
+                <tbody id="bomTableBody"></tbody>
+              </table>
+            </div>
+
             <div id="tab-assembly" class="tab-pane">
               <div id="assemblyContent" class="asm-grid"></div>
             </div>
-            <div id="tab-measures" class="tab-pane">
-              <div class="measures-drawer-wrap">
-                <div class="measures-drawer-bar">
-                  <span id="measureStatusHint" class="el2d-hint">Elige Distancia, Ángulo o Radio en la pestaña Inspeccionar y haz clic en las vistas 2D.</span>
-                  <button id="btnClearMeasuresPanel" class="btn sm">Limpiar medidas</button>
-                </div>
-                <div id="measureList" class="measure-list-row"></div>
-              </div>
-            </div>
+
             <div id="tab-diagnostics" class="tab-pane">
               <div id="diagList" class="diag-list"></div>
             </div>
+
             <div id="tab-equations" class="tab-pane">
               <div class="eq-grid">
                 <div class="eq-box">
                   <div class="eq-box-head">
-                    <span>Ecuaciones paramétricas (lectura humana)</span>
-                    <button id="btnCopyReadable" class="btn sm">Copiar</button>
+                    <span>Ecuaciones y Exportación XYZ (SolidWorks / Inventor)</span>
+                    <div style="display:flex;gap:4px;">
+                      <button class="btn sm primary" data-xyz-fmt="sldcrv">Guardar .TXT (XYZ)</button>
+                      <button class="btn sm" data-xyz-fmt="csv">Guardar .CSV</button>
+                      <button id="btnCopyReadable" class="btn sm">Copiar</button>
+                    </div>
                   </div>
                   <pre id="eqReadable" class="eq-code"></pre>
+                  <div class="measures-drawer-bar" style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);">
+                    <span id="measureStatusHint" class="el2d-hint">Anotaciones manuales 2D:</span>
+                    <button id="btnClearMeasuresPanel" class="btn sm">Limpiar 2D</button>
+                  </div>
+                  <div id="measureList" class="measure-list-row"></div>
                 </div>
                 <div class="eq-box">
                   <div class="eq-box-head" style="flex-wrap:wrap;gap:6px;">
                     <span>Onshape — Parametric Curve (#t)</span>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                      <select id="osFormatSelect" class="preset-select" style="height:22px;font-size:10.5px;max-width:170px;" title="Elige el formato que acepta tu versión de Parametric Curve">
+                      <select id="osFormatSelect" class="preset-select" style="height:22px;font-size:10.5px;max-width:170px;">
                         <option value="unitless_deg">Sin *mm · deg (t∈[0,1])</option>
                         <option value="mm_deg">Con *mm · deg (t∈[0,1])</option>
                         <option value="unitless_rad">Sin *mm · rad (t∈[0,2π])</option>
                         <option value="mm_rad">Con *mm · rad (t∈[0,2π])</option>
                       </select>
-                      <button id="btnCopyOsX" class="btn sm primary" title="Copiar solo la expresión X">X</button>
-                      <button id="btnCopyOsY" class="btn sm primary" title="Copiar solo la expresión Y">Y</button>
-                      <button id="btnCopyOsZ" class="btn sm" title="Copiar solo Z">Z</button>
+                      <button id="btnCopyOsX" class="btn sm primary" title="Copiar X">X</button>
+                      <button id="btnCopyOsY" class="btn sm primary" title="Copiar Y">Y</button>
+                      <button id="btnCopyOsZ" class="btn sm" title="Copiar Z">Z</button>
                       <button id="btnCopyOnshape" class="btn sm">Todo</button>
                     </div>
                   </div>
                   <pre id="eqOnshape" class="eq-code"></pre>
-                  <div style="font-size:10px;color:var(--text-muted);line-height:1.38;">
-                    <b>¿Error *"Introduzca una expresión válida."*?</b> (1) Crea una <b>Variable <code>#t = 0.5</code></b> <i>antes</i> de <i>Parametric Curve 1</i>, pega <code>X</code>, <code>Y</code>, <code>Z</code>, dale ✓ y luego <b>suprime <code>#t</code></b> (deja activo <i>Define Parameter 1</i>). (2) Si tu <i>Z</i> acepta <code>0</code> sin <code>*mm</code>, usa <b>Sin *mm · deg</b>. (3) O importa el <b>DXF Solo Perfil CNC 1:1</b> directo en un boceto.
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div id="tab-titleblock" class="tab-pane">
-              <div class="titleblock-grid">
-                <table class="tb-table" id="tbTable"></table>
-                <div class="eq-box" style="justify-content:center;gap:8px;">
-                  <div style="font-size:12px;font-weight:600;">Leyenda de colores 2D</div>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;color:var(--text-muted);">
-                    <span><span class="dot" style="background:var(--cad-disc1-stroke);margin-right:5px;"></span>Disco cicloidal 1</span>
-                    <span><span class="dot" style="background:var(--cad-disc2-stroke);margin-right:5px;"></span>Disco 2 (180°)</span>
-                    <span><span class="dot" style="background:var(--cad-pin-stroke);margin-right:5px;"></span>Pines de corona (Z)</span>
-                    <span><span class="dot" style="background:var(--cad-out-stroke);margin-right:5px;"></span>Salida / pines</span>
-                    <span><span class="dot" style="background:var(--cad-housing-stroke);margin-right:5px;"></span>Carcasa</span>
-                    <span><span class="dot" style="background:var(--cad-bearing-stroke);margin-right:5px;"></span>Rod. excéntrico</span>
-                  </div>
-                  <div style="font-size:10.5px;color:var(--text-dim);border-top:1px solid var(--border);padding-top:6px;">
-                    Rueda del ratón: Zoom · Arrastrar: Mover · Doble clic: Ajustar vista · Espacio: Animar
+                  <div style="font-size:10px;color:var(--text-muted);line-height:1.36;">
+                    <b>SolidWorks / Inventor:</b> exporta <code>.TXT (XYZ)</code> e insértalo con <i>Curve Through XYZ Points</i>. <b>Onshape:</b> crea variable <code>#t=0.5</code> antes de <i>Parametric Curve</i>, pega X/Y/Z, acepta y suprime <code>#t</code>, o inserta el <b>DXF CNC 1:1</b>.
                   </div>
                 </div>
               </div>
@@ -386,18 +502,91 @@
         </section>
       </main>
     </div>
+
+    <!-- AUTOCAD-STYLE COMMAND & COORDINATE STATUS BAR -->
+    <footer id="cadStatusBar" class="cad-statusbar">
+      <div class="cad-cmd-line">
+        <span class="cad-cmd-tag">COMANDO</span>
+        <span id="cadPromptText">Listo — Clic para seleccionar componente · Clic derecho para menú contextual CAD</span>
+      </div>
+      <div id="cadCoordReadout" class="cad-coords mono">FRONTAL · X: 0.00  Y: 0.00 mm  |  R: 0.00  ∠ 0.0°</div>
+      <div class="cad-toggles">
+        <button id="stGrid" class="st-btn on" title="Mostrar/ocultar rejilla 2D (F7)">GRID</button>
+        <button id="stOrtho" class="st-btn" title="Restricción ortogonal H/V en mediciones, cotas y líneas guía (F8)">ORTHO</button>
+        <div class="snap-split" id="snapSplit">
+          <button id="btnSnap" class="st-btn on snap-main" title="Ajuste de precisión a objetos OSNAP (F3)">OSNAP</button>
+          <button id="btnSnapArrow" class="st-btn on snap-arrow" title="Configurar puntos OSNAP">▴</button>
+          <div id="snapMenu" class="snap-menu hidden" role="menu">
+            <div class="snap-menu-head">Referencia a Objetos (OSNAP · F3)</div>
+            <label class="snap-opt"><input type="checkbox" data-osnap="endpoint" checked /> <span class="snap-ico">□</span> Punto final</label>
+            <label class="snap-opt"><input type="checkbox" data-osnap="midpoint" checked /> <span class="snap-ico">△</span> Punto medio</label>
+            <label class="snap-opt"><input type="checkbox" data-osnap="center" checked /> <span class="snap-ico">○</span> Centro</label>
+            <label class="snap-opt"><input type="checkbox" data-osnap="quadrant" checked /> <span class="snap-ico">◇</span> Cuadrante</label>
+            <label class="snap-opt"><input type="checkbox" data-osnap="intersection" checked /> <span class="snap-ico">×</span> Intersección</label>
+            <label class="snap-opt"><input type="checkbox" data-osnap="nearest" /> <span class="snap-ico">⧗</span> Cercano en curva</label>
+            <div class="cad-ctx-sep"></div>
+            <div class="snap-menu-foot">
+              <button id="btnSnapAll" type="button" class="btn sm">Todos</button>
+              <button id="btnSnapNone" type="button" class="btn sm">Ninguno</button>
+            </div>
+          </div>
+        </div>
+        <button id="stLwt" class="st-btn on" title="Mostrar grosor de línea técnico ISO (LWEIGHT)">LWT</button>
+        <button id="stContact" class="st-btn" title="Mostrar vectores normales de contacto y línea de acción en 2D">CONTACTO</button>
+      </div>
+    </footer>
   </div>
 
-  <!-- GUIDED WIZARD OVERLAY (keeps live 2D views visible!) -->
+  <!-- AUTOCAD DYNAMIC INPUT CURSOR TOOLTIP -->
+  <div id="cadDynTooltip" class="cad-dyn-tooltip hidden mono"></div>
+
+  <!-- MULTI-TRANSMISSION ARCHITECTURE HUB MODAL -->
+  <div id="moduleHubBackdrop" class="sim-backdrop hidden">
+    <div class="hub-modal">
+      <div class="sim-head">
+        <div>
+          <h2>Acelerador de Diseño de Transmisiones — DriveCAD Studio</h2>
+          <p>Arquitectura modular extensible para diseño paramétrico 2D/3D, planos ISO y validación CAE</p>
+        </div>
+        <button id="btnCloseHub" class="vp-btn" title="Cerrar">✕</button>
+      </div>
+      <div id="moduleHubGrid" class="hub-grid"></div>
+    </div>
+  </div>
+
+  <!-- LEADER NOTE INPUT MINI-MODAL -->
+  <div id="notePromptBackdrop" class="sim-backdrop hidden">
+    <div class="note-modal">
+      <div class="sim-head">
+        <h2>Texto de Directriz / Nota de Fabricación</h2>
+        <button id="btnCancelNote" class="vp-btn">✕</button>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <input id="noteInputText" class="fx-search" type="text" value="Ajuste H7/g6 · 58-62 HRC" placeholder="Ej. Rectificado Ra 0.4 · Templado 58 HRC" />
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="chip" data-quick-note="Ajuste H7/g6">Ajuste H7/g6</button>
+          <button class="chip" data-quick-note="Templado 58-62 HRC">58-62 HRC</button>
+          <button class="chip" data-quick-note="Rectificado Ra 0.4 μm">Ra 0.4 μm</button>
+          <button class="chip" data-quick-note="Chaflán 0.5×45°">Chaflán 0.5×45°</button>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="btnCancelNote2" class="btn">Cancelar</button>
+          <button id="btnConfirmNote" class="btn primary">Insertar directriz</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GUIDED WIZARD OVERLAY -->
   <div id="wizardBackdrop" class="wizard-backdrop hidden">
     <div class="wizard-card">
       <div class="wiz-head">
-        <h1>Asistente de Diseño Cicloidal</h1>
-        <p>Ingresa los datos necesarios y observa cómo se construye el diagrama técnico 2D (frontal y lateral) en tiempo real.</p>
+        <h1>Asistente de Transmisión Cicloidal</h1>
+        <p>Define los parámetros fundamentales mientras se construye el plano técnico 2D y el modelo 3D en tiempo real.</p>
         <div class="wiz-stepper">
           <button class="wiz-step-ind active" data-wiz-step="1"><span class="num">1</span>Corona</button>
           <button class="wiz-step-ind" data-wiz-step="2"><span class="num">2</span>Discos</button>
-          <button class="wiz-step-ind" data-wiz-step="3"><span class="num">3</span>Corte 2D</button>
+          <button class="wiz-step-ind" data-wiz-step="3"><span class="num">3</span>Corte A–A</button>
         </div>
       </div>
       <div id="wizBody" class="wiz-body"></div>
@@ -413,13 +602,13 @@
     </div>
   </div>
 
-  <!-- SIMULATION MODAL -->
+  <!-- CAE SIMULATION MODAL -->
   <div id="simBackdrop" class="sim-backdrop hidden">
     <div class="sim-modal">
       <div class="sim-head">
         <div>
-          <h2>Simulación de Resistencia y Desempeño</h2>
-          <p id="simSubhead" class="mono">Evaluación analítica sobre la geometría actual</p>
+          <h2>Análisis CAE de Resistencia, Contacto Hertz y Vida de Rodamientos</h2>
+          <p id="simSubhead" class="mono">Evaluación estructural sobre la geometría actual</p>
         </div>
         <button id="btnCloseSim" class="vp-btn" title="Cerrar simulación">✕</button>
       </div>
@@ -453,6 +642,82 @@
       <div id="simBody" class="sim-body">
         <div id="simVerdict" class="sim-verdict ok"></div>
         <div id="simKpis" class="kpi-grid"></div>
+
+        <!-- 3D INTERACTIVE CAE HEATMAP & COMPONENT PROBE -->
+        <div class="sim-3d-grid">
+          <div class="sim-3d-card">
+            <div class="sim-3d-toolbar">
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <button class="chip on" data-cae-mode="stress">Mapa Esfuerzos</button>
+                <button class="chip" data-cae-mode="fs">Factor Seguridad</button>
+                <button class="chip" data-cae-mode="load">Carga por Pin (N)</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <button id="btnSimHousing" class="chip" title="Mostrar u ocultar carcasa en el modelo CAE 3D">Carcasa</button>
+                <button id="btnSimCut" class="chip" title="Alternar corte 1/4 en el modelo CAE 3D">Corte 1/4</button>
+                <span style="font-size:10px;color:var(--text-muted);">Explosión</span>
+                <input id="simExplodeSlider" style="width:68px;" type="range" min="0" max="100" step="1" value="22" />
+              </div>
+            </div>
+            <div class="sim-3d-toolbar" style="padding:4px 10px;background:var(--bg-panel-2);gap:6px;">
+              <div style="display:flex;align-items:center;gap:5px;flex:1;min-width:250px;">
+                <button id="btnSimPlay" class="btn sm primary" title="Animar giro y onda de carga en 3D">▶ Animar</button>
+                <select id="simSpeedSelect" class="preset-select" style="height:22px;font-size:10.5px;padding:0 5px;" title="Velocidad de simulación tipo FEA (cámara lenta para analizar pin a pin)">
+                  <option value="0.05">0.05× (Ultra lenta FEA)</option>
+                  <option value="0.1">0.1× (Muy lenta)</option>
+                  <option value="0.25" selected>0.25× (Lenta FEA)</option>
+                  <option value="0.5">0.5× (Media)</option>
+                  <option value="1">1× (Normal)</option>
+                  <option value="2">2× (Rápida)</option>
+                </select>
+                <input id="simAngleSlider" style="flex:1;min-width:75px;" type="range" min="0" max="3600" step="1" value="0" />
+                <input id="simAngleInput" class="num-input" style="width:56px;height:21px;font-size:10.8px;" type="number" step="1" value="0" title="Ángulo exacto (°)" />
+                <span class="mono" style="font-size:10.5px;color:var(--text-muted);">°</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
+                <button class="chip" data-sim-step="-5" title="Retroceder 5°">−5°</button>
+                <button class="chip" data-sim-step="-1" title="Retroceder 1°">−1°</button>
+                <button class="chip" data-sim-step="1" title="Avanzar 1°">+1°</button>
+                <button class="chip" data-sim-step="5" title="Avanzar 5°">+5°</button>
+                <button class="chip" data-sim-angle="0">0°</button>
+                <button class="chip" data-sim-angle="45">45°</button>
+                <button class="chip" data-sim-angle="90">90°</button>
+                <button class="chip" data-sim-angle="180">180°</button>
+                <button class="chip" data-sim-angle="270">270°</button>
+                <button id="btnSimStep90" class="chip" title="Avanzar +90°">+90°</button>
+              </div>
+            </div>
+            <div class="sim-3d-stage">
+              <canvas id="canvasSim3D" class="sim-3d-canvas"></canvas>
+              <div id="simFeaLegend" class="fea-legend">
+                <div id="simFeaTitle" class="fea-legend-title">% Límite</div>
+                <div class="fea-legend-body">
+                  <div id="simFeaBar" class="fea-bar"></div>
+                  <div class="fea-ticks mono">
+                    <span id="simFeaMax">100%</span>
+                    <span id="simFeaMid">50%</span>
+                    <span id="simFeaMin">0%</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sim-3d-hint">Clic en cualquier pieza para inspeccionar datos · Arrastra para orbitar · Rueda: Zoom</div>
+            </div>
+          </div>
+
+          <div class="sim-probe-card">
+            <div class="sim-card-title" style="margin-bottom:0;">Sonda de Inspección 3D (Clic en pieza)</div>
+            <div id="simProbeBody" style="display:flex;flex-direction:column;gap:8px;flex:1;"></div>
+            <div class="probe-quick-parts">
+              <button class="chip" data-probe-part="pins">Pines corona</button>
+              <button class="chip" data-probe-part="outputPins">Pines salida</button>
+              <button class="chip" data-probe-part="disc1">Discos</button>
+              <button class="chip" data-probe-part="bearings">Rodamientos</button>
+              <button class="chip" data-probe-part="inputShaft">Eje ent.</button>
+              <button class="chip" data-probe-part="outputCarrier">Plato / Eje sal.</button>
+            </div>
+          </div>
+        </div>
+
         <div class="sim-grid-2">
           <div class="sim-card">
             <div class="sim-card-title">Verificación de esfuerzos y factores de seguridad</div>
@@ -473,7 +738,7 @@
           <div class="sim-card-title">Diagnóstico y recomendaciones de ingeniería</div>
           <ul id="simRecs" class="sim-recs"></ul>
           <div class="sim-footnote">
-            Nota: Modelo analítico (Malhotra / Shin &amp; Kwon, contacto lineal Hertziano, vigas en voladizo/apoyadas, torsión Von Mises e ISO 281 L10h con C estimada). Para certificación final, validar con FEA y catálogo de rodamientos.
+            Modelo analítico: reparto de carga Malhotra / Shin &amp; Kwon, contacto lineal Hertziano, flexión/cortante Von Mises en pines, torsión en ejes e ISO 281 L10h.
           </div>
         </div>
       </div>
@@ -483,6 +748,7 @@
   <div id="cadContextMenu" class="cad-ctx-menu hidden" role="menu"></div>
   <div id="toastContainer" class="toast-container"></div>
   <script src="iso3d.js"></script>
+  <script src="cad2d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,187 +1,53 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
-from ..equations import build_equations
-from ..exporters.dxf_exporter import export_dxf
-from ..geometry import calculate_dimensions, generate_profile_array
+from ..exporters.xyz_exporter import export_xyz_coordinates
+from ..geometry import calculate_dimensions
 from ..models import CycloidalInput
-from ..simulation import MATERIALS, run_simulation
+from ..simulation import MATERIALS
+from ..transmissions.registry import CYCLOIDAL_PRESETS, get_active_plugin, list_transmissions
 from ..utils.clipboard import copy_to_clipboard
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-PRESETS: dict[str, dict[str, Any]] = {
-    "compact_10": {
-        "label": "Compacto i=10:1",
-        "description": "Equilibrado para actuadores generales de tamaño medio.",
-        "params": CycloidalInput(
-            reduction_ratio=10,
-            pitch_radius_Rp_mm=65.0,
-            k1_factor=0.55,
-            pin_radius_Rr_mm=None,
-            roller_to_pitch_ratio_f=0.25,
-            profile_clearance_mm=0.05,
-            output_pin_diameter_mm=6.0,
-            output_pin_count=6,
-            output_pitch_radius_mm=None,
-            output_carrier_thickness_mm=6.0,
-            disc_count=2,
-            disc_thickness_mm=10.0,
-            disc_spacing_mm=2.0,
-            input_shaft_diameter_mm=10.0,
-            eccentric_bearing_od_mm=26.0,
-            output_shaft_diameter_mm=14.0,
-            housing_wall_mm=8.0,
-            flange_thickness_mm=8.0,
-            rear_wall_thickness_mm=8.0,
-            axial_clearance_mm=1.0,
-            input_rpm=1000.0,
-            input_torque_nm=2.0,
-        ).to_dict(),
-    },
-    "torque_19": {
-        "label": "Alto par i=19:1",
-        "description": "Alta reducción en una sola etapa con 2 discos balanceados.",
-        "params": CycloidalInput(
-            reduction_ratio=19,
-            pitch_radius_Rp_mm=80.0,
-            k1_factor=0.58,
-            pin_radius_Rr_mm=None,
-            roller_to_pitch_ratio_f=0.28,
-            profile_clearance_mm=0.05,
-            output_pin_diameter_mm=8.0,
-            output_pin_count=8,
-            output_pitch_radius_mm=None,
-            output_carrier_thickness_mm=8.0,
-            disc_count=2,
-            disc_thickness_mm=12.0,
-            disc_spacing_mm=2.5,
-            input_shaft_diameter_mm=12.0,
-            eccentric_bearing_od_mm=30.0,
-            output_shaft_diameter_mm=18.0,
-            housing_wall_mm=10.0,
-            flange_thickness_mm=10.0,
-            rear_wall_thickness_mm=9.0,
-            axial_clearance_mm=1.2,
-            input_rpm=1500.0,
-            input_torque_nm=3.5,
-        ).to_dict(),
-    },
-    "robotics_15": {
-        "label": "Robótica i=15:1",
-        "description": "Perfil compacto para juntas de brazo robótico.",
-        "params": CycloidalInput(
-            reduction_ratio=15,
-            pitch_radius_Rp_mm=56.0,
-            k1_factor=0.52,
-            pin_radius_Rr_mm=None,
-            roller_to_pitch_ratio_f=0.26,
-            profile_clearance_mm=0.04,
-            output_pin_diameter_mm=6.0,
-            output_pin_count=6,
-            output_pitch_radius_mm=None,
-            output_carrier_thickness_mm=5.5,
-            disc_count=2,
-            disc_thickness_mm=8.0,
-            disc_spacing_mm=1.5,
-            input_shaft_diameter_mm=8.0,
-            eccentric_bearing_od_mm=22.0,
-            output_shaft_diameter_mm=12.0,
-            housing_wall_mm=7.0,
-            flange_thickness_mm=7.0,
-            rear_wall_thickness_mm=7.0,
-            axial_clearance_mm=0.8,
-            input_rpm=2000.0,
-            input_torque_nm=1.5,
-        ).to_dict(),
-    },
-    "print3d_11": {
-        "label": "Prototipo 3D i=11:1",
-        "description": "Holgura amplia (0.20 mm) pensada para FDM/SLA.",
-        "params": CycloidalInput(
-            reduction_ratio=11,
-            pitch_radius_Rp_mm=50.0,
-            k1_factor=0.50,
-            pin_radius_Rr_mm=None,
-            roller_to_pitch_ratio_f=0.30,
-            profile_clearance_mm=0.20,
-            output_pin_diameter_mm=6.0,
-            output_pin_count=5,
-            output_pitch_radius_mm=None,
-            output_carrier_thickness_mm=6.0,
-            disc_count=1,
-            disc_thickness_mm=10.0,
-            disc_spacing_mm=0.0,
-            input_shaft_diameter_mm=8.0,
-            eccentric_bearing_od_mm=22.0,
-            output_shaft_diameter_mm=10.0,
-            housing_wall_mm=6.0,
-            flange_thickness_mm=6.0,
-            rear_wall_thickness_mm=6.0,
-            axial_clearance_mm=1.0,
-            min_pin_clearance_mm=1.2,
-            min_wall_thickness_mm=2.5,
-            input_rpm=300.0,
-            input_torque_nm=0.8,
-        ).to_dict(),
-    },
-}
+# Re-export PRESETS for backwards compatibility with scripts/tests
+PRESETS = CYCLOIDAL_PRESETS
 
 
 class CycloidalAppAPI:
-    """Puente JavaScript <-> Python para la interfaz nativa en pywebview."""
+    """Puente JavaScript <-> Python para la estación CAD/CAE de transmisiones."""
 
     def __init__(self) -> None:
         self._window = None
-        self._last_params = CycloidalInput.from_dict(PRESETS["compact_10"]["params"])
+        self._plugin = get_active_plugin()
         self._project_dir = Path.cwd()
 
     def attach_window(self, window) -> None:
         self._window = window
 
-    def get_presets(self) -> dict[str, Any]:
+    def get_transmissions(self) -> dict[str, Any]:
         return {
-            "presets": PRESETS,
-            "default_key": "compact_10",
-            "initial": self.compute_design(PRESETS["compact_10"]["params"]),
+            "active_id": self._plugin.descriptor.id,
+            "modules": list_transmissions(),
+        }
+
+    def get_presets(self) -> dict[str, Any]:
+        presets = self._plugin.get_presets()
+        def_key = self._plugin.default_preset_key()
+        return {
+            "presets": presets,
+            "default_key": def_key,
+            "transmissions": list_transmissions(),
+            "active_transmission": self._plugin.descriptor.id,
+            "initial": self.compute_design(presets[def_key]["params"]),
         }
 
     def compute_design(self, payload: dict[str, Any]) -> dict[str, Any]:
         try:
-            params = CycloidalInput.from_dict(payload)
-            dims = calculate_dimensions(params)
-            self._last_params = params
-
-            # Generar perfil vectorizado optimizado para vista 2D fluida
-            num_pts = min(max(int(params.num_curve_points), 360), 1080)
-            pts_arr = generate_profile_array(
-                N=dims.lobes_N,
-                Z=dims.pins_Z,
-                Rp=dims.pitch_radius_Rp_mm,
-                Rr_eff=dims.pin_radius_Rr_mm + dims.profile_clearance_mm,
-                e=dims.eccentricity_e_mm,
-                k1=dims.k1_factor,
-                num_points=num_pts,
-            )
-            pts_rounded = np.round(pts_arr, 3).tolist()
-            readable, onshape = build_equations(dims)
-
-            return {
-                "ok": True,
-                "params": params.to_dict(),
-                "dims": dims.to_dict(),
-                "profile": pts_rounded,
-                "equations": {
-                    "readable": readable,
-                    "onshape": onshape.to_dict(),
-                },
-            }
+            return self._plugin.compute(payload)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -190,22 +56,12 @@ class CycloidalAppAPI:
 
     def simulate_design(self, payload: dict[str, Any]) -> dict[str, Any]:
         try:
-            params = CycloidalInput.from_dict(payload.get("params", {}))
-            return run_simulation(
-                params,
-                input_rpm=payload.get("input_rpm"),
-                input_torque_nm=payload.get("input_torque_nm"),
-                disc_material_id=str(payload.get("disc_material", "steel_4140")),
-                pin_material_id=str(payload.get("pin_material", "steel_52100")),
-                shaft_material_id=str(payload.get("shaft_material", "steel_4140")),
-                target_fs=float(payload.get("target_fs", 1.5)),
-            )
+            return self._plugin.simulate(payload)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
     def copy_text(self, text: str) -> dict[str, Any]:
-        ok = copy_to_clipboard(str(text))
-        return {"ok": ok}
+        return {"ok": copy_to_clipboard(str(text))}
 
     def _save_dialog_type(self):
         import webview
@@ -222,9 +78,8 @@ class CycloidalAppAPI:
             return {"ok": False, "error": "Ventana no inicializada."}
         try:
             params = CycloidalInput.from_dict(payload)
-            dims = calculate_dimensions(params)
             suffix = "plano_2d" if mode == "drawing" else "perfil_cnc"
-            default_name = f"reductor_cicloidal_i{dims.ratio}_{suffix}.dxf"
+            default_name = f"reductor_cicloidal_i{params.reduction_ratio}_{suffix}.dxf"
 
             result = self._window.create_file_dialog(
                 self._save_dialog_type(),
@@ -239,9 +94,50 @@ class CycloidalAppAPI:
             if not target.lower().endswith(".dxf"):
                 target += ".dxf"
 
-            export_dxf(target, dims, num_points=max(1080, params.num_curve_points), mode=mode)
+            self._plugin.export_dxf(target, payload, mode=mode)
             self._project_dir = Path(target).parent
             return {"ok": True, "path": target}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def export_xyz_dialog(self, payload: dict[str, Any], fmt: str = "sldcrv") -> dict[str, Any]:
+        """Exporta nube de puntos XYZ para SolidWorks (.txt/.sldcrv), Inventor o CNC (.csv)."""
+        if self._window is None:
+            return {"ok": False, "error": "Ventana no inicializada."}
+        try:
+            params = CycloidalInput.from_dict(payload)
+            dims = calculate_dimensions(params)
+            is_csv = fmt == "csv"
+            ext = ".csv" if is_csv else ".txt"
+            default_name = f"curva_cicloidal_i{dims.ratio}_xyz{ext}"
+            ftypes = (
+                ("Tabla CSV (*.csv)", "Todos los archivos (*.*)")
+                if is_csv
+                else ("Puntos XYZ SolidWorks/Inventor (*.txt;*.sldcrv)", "Todos los archivos (*.*)")
+            )
+            result = self._window.create_file_dialog(
+                self._save_dialog_type(),
+                directory=str(self._project_dir),
+                save_filename=default_name,
+                file_types=ftypes,
+            )
+            if not result:
+                return {"ok": False, "cancelled": True}
+
+            target = result[0] if isinstance(result, (list, tuple)) else str(result)
+            if is_csv and not target.lower().endswith(".csv"):
+                target += ".csv"
+            elif not is_csv and not (target.lower().endswith(".txt") or target.lower().endswith(".sldcrv")):
+                target += ".txt"
+
+            count = export_xyz_coordinates(
+                target,
+                dims,
+                num_points=max(720, params.num_curve_points),
+                fmt="csv" if is_csv else "sldcrv",
+            )
+            self._project_dir = Path(target).parent
+            return {"ok": True, "path": target, "points": count}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -272,19 +168,24 @@ class CycloidalAppAPI:
             return {"ok": False, "error": "Ventana no inicializada."}
         try:
             params = CycloidalInput.from_dict(payload)
-            default_name = f"diseno_cicloidal_i{params.reduction_ratio}.json"
+            default_name = f"transmision_cicloidal_i{params.reduction_ratio}.json"
             result = self._window.create_file_dialog(
                 self._save_dialog_type(),
                 directory=str(self._project_dir),
                 save_filename=default_name,
-                file_types=("Proyectos JSON (*.json)", "Todos los archivos (*.*)"),
+                file_types=("Proyectos CAD JSON (*.json)", "Todos los archivos (*.*)"),
             )
             if not result:
                 return {"ok": False, "cancelled": True}
             target = result[0] if isinstance(result, (list, tuple)) else str(result)
             if not target.lower().endswith(".json"):
                 target += ".json"
-            Path(target).write_text(json.dumps(params.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+            doc = {
+                "schema_version": "3.0",
+                "transmission_id": self._plugin.descriptor.id,
+                "params": params.to_dict(),
+            }
+            Path(target).write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
             self._project_dir = Path(target).parent
             return {"ok": True, "path": target}
         except Exception as exc:
@@ -298,14 +199,15 @@ class CycloidalAppAPI:
                 self._open_dialog_type(),
                 directory=str(self._project_dir),
                 allow_multiple=False,
-                file_types=("Proyectos JSON (*.json)", "Todos los archivos (*.*)"),
+                file_types=("Proyectos CAD JSON (*.json)", "Todos los archivos (*.*)"),
             )
             if not result:
                 return {"ok": False, "cancelled": True}
             target = result[0] if isinstance(result, (list, tuple)) else str(result)
-            data = json.loads(Path(target).read_text(encoding="utf-8"))
+            raw = json.loads(Path(target).read_text(encoding="utf-8"))
+            params_dict = raw.get("params", raw) if isinstance(raw, dict) else {}
             self._project_dir = Path(target).parent
-            res = self.compute_design(data)
+            res = self.compute_design(params_dict)
             res["path"] = target
             return res
         except Exception as exc:
@@ -321,13 +223,13 @@ def launch() -> None:
 
     api = CycloidalAppAPI()
     window = webview.create_window(
-        title="Cycloidal Lab — Diseñador Técnico 2D",
+        title="DriveCAD Studio — Estación de Diseño de Transmisiones Mecánicas",
         url=index_path.resolve().as_uri(),
         js_api=api,
-        width=1440,
-        height=900,
-        min_size=(1100, 700),
-        background_color="#0d1117",
+        width=1480,
+        height=920,
+        min_size=(1120, 720),
+        background_color="#11161d",
         text_select=True,
     )
     api.attach_window(window)
