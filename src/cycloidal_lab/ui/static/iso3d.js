@@ -380,6 +380,9 @@
       this.explode = 0;     // 0..1
       this.globalCutType = 1; // 0=off, 1=quarter, 2=half, 3=axial
       this.theme = "dark";
+      this.selectedPart = null;
+      this.onSelectPart = null;
+      this.onContextMenu = null;
 
       // Per-part visibility & cutaway state
       this.parts = {
@@ -463,7 +466,20 @@
         }
         this.render();
       });
-      this.canvas.addEventListener("pointerup", () => { mode = null; });
+      this.canvas.addEventListener("pointerup", (e) => {
+        const wasMode = mode;
+        mode = null;
+        if (!wasMode) return;
+        const moved = Math.hypot(e.clientX - sx, e.clientY - sy);
+        if (moved < 5) {
+          const picked = this.pickPart(e.clientX, e.clientY);
+          if (e.button === 0 && typeof this.onSelectPart === "function") {
+            this.onSelectPart(picked);
+          } else if (e.button === 2 && typeof this.onContextMenu === "function") {
+            this.onContextMenu(picked, e.clientX, e.clientY);
+          }
+        }
+      });
       this.canvas.addEventListener("wheel", (e) => {
         e.preventDefault();
         this.distScale = Math.max(0.4, Math.min(4.0, this.distScale * (e.deltaY < 0 ? 0.89 : 1.12)));
@@ -623,12 +639,71 @@
       ];
     }
 
-    _drawMesh(mesh, model, colorHex, cutEnabled, holeOpts = null) {
+    _pickColorForIndex(idx) {
+      return [(idx * 25) / 255, 1.0 / 255, 1.0 / 255];
+    }
+
+    pickPart(clientX, clientY) {
+      if (!this.ok || !this.dims) return null;
+      const gl = this.gl;
+      const rect = this.canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const px = Math.floor((clientX - rect.left) * dpr);
+      const py = Math.floor((rect.height - (clientY - rect.top)) * dpr);
+      if (px < 0 || py < 0 || px >= this.canvas.width || py >= this.canvas.height) return null;
+
+      const partKeys = ["housing", "pins", "inputShaft", "eccentric", "bearings", "disc1", "disc2", "outputPins", "outputCarrier"];
+      const prevPickMode = this._picking;
+      this._picking = true;
+      this._pickIndexMap = {};
+      partKeys.forEach((k, i) => { this._pickIndexMap[k] = i + 1; });
+
+      // Render simple flat-colored pass for exact pixel picking
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this._renderScene(true);
+
+      const pixel = new Uint8Array(4);
+      gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+
+      this._picking = prevPickMode;
+      this.render();
+
+      // Match closest R channel back to part index (accounting for shader lighting)
+      if (pixel[0] === 0 && pixel[1] === 0 && pixel[2] === 0) return null;
+      // Since shader modulates brightness, instead use unique RGB hue ratios
+      // Exact fallback: draw with exact color via scissor or return best-matching part key using _pickColorRgb
+      let bestKey = null;
+      let bestDist = 1e9;
+      partKeys.forEach((k, i) => {
+        const c = this._pickColors[k];
+        if (!c) return;
+        const lumP = Math.max(1, pixel[0] + pixel[1] + pixel[2]);
+        const lumC = Math.max(0.01, c[0] + c[1] + c[2]);
+        const d =
+          Math.abs(pixel[0] / lumP - c[0] / lumC) +
+          Math.abs(pixel[1] / lumP - c[1] / lumC) +
+          Math.abs(pixel[2] / lumP - c[2] / lumC);
+        if (d < bestDist) {
+          bestDist = d;
+          bestKey = k;
+        }
+      });
+      return bestDist < 0.28 ? bestKey : null;
+    }
+
+    _drawMesh(mesh, model, colorHex, cutEnabled, holeOpts = null, partKey = null) {
       if (!mesh || !mesh.count) return;
       const gl = this.gl;
       const loc = this.loc;
       gl.uniformMatrix4fv(loc.uModel, false, model);
-      gl.uniform3fv(loc.uColor, this._hexToRgb(colorHex));
+      let rgb = this._hexToRgb(colorHex);
+      if (this._picking && partKey && this._pickColors && this._pickColors[partKey]) {
+        rgb = this._pickColors[partKey];
+      } else if (!this._picking && this.selectedPart && this.selectedPart === partKey) {
+        rgb = [Math.min(1, rgb[0] * 1.28 + 0.14), Math.min(1, rgb[1] * 1.28 + 0.14), Math.min(1, rgb[2] * 1.28 + 0.14)];
+      }
+      gl.uniform3fv(loc.uColor, rgb);
       gl.uniform1i(loc.uCutMode, cutEnabled ? this.globalCutType : 0);
 
       if (holeOpts) {
@@ -667,6 +742,27 @@
       if (isLight) gl.clearColor(0.965, 0.976, 0.992, 1.0);
       else gl.clearColor(0.051, 0.075, 0.114, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this._renderScene(false);
+    }
+
+    _renderScene(isPickingPass) {
+      const gl = this.gl;
+      const cw = this.canvas.width;
+      const ch = this.canvas.height;
+      const isLight = this.theme === "light";
+      if (!this._pickColors) {
+        this._pickColors = {
+          housing:       [1.0, 0.0, 0.0],
+          pins:          [0.0, 1.0, 0.0],
+          inputShaft:    [0.0, 0.0, 1.0],
+          eccentric:     [1.0, 1.0, 0.0],
+          bearings:      [0.0, 1.0, 1.0],
+          disc1:         [1.0, 0.0, 1.0],
+          disc2:         [1.0, 0.45, 0.0],
+          outputPins:    [0.5, 0.0, 1.0],
+          outputCarrier: [0.0, 0.5, 1.0],
+        };
+      }
 
       const dist = this.boundRadius * 2.55 * this.distScale;
       const ex = dist * Math.cos(this.pitch) * Math.sin(this.yaw);
@@ -714,59 +810,59 @@
 
       // 1. Housing (rotates +theta/Z when output_mode === "housing")
       if (P.housing.visible) {
-        this._drawMesh(this.meshes.housingRear, Mat4.mul(Mat4.translate(0, 0, zRear), Mat4.rotZ(ringAng)), P.housing.color, P.housing.cut);
-        this._drawMesh(this.meshes.housingBody, Mat4.mul(Mat4.translate(0, 0, zBody), Mat4.rotZ(ringAng)), P.housing.color, P.housing.cut);
-        this._drawMesh(this.meshes.housingFront, Mat4.mul(Mat4.translate(0, 0, zFront), Mat4.rotZ(ringAng)), P.housing.color, P.housing.cut);
+        this._drawMesh(this.meshes.housingRear, Mat4.mul(Mat4.translate(0, 0, zRear), Mat4.rotZ(ringAng)), P.housing.color, P.housing.cut, null, "housing");
+        this._drawMesh(this.meshes.housingBody, Mat4.mul(Mat4.translate(0, 0, zBody), Mat4.rotZ(ringAng)), P.housing.color, P.housing.cut, null, "housing");
+        this._drawMesh(this.meshes.housingFront, Mat4.mul(Mat4.translate(0, 0, zFront), Mat4.rotZ(ringAng)), P.housing.color, P.housing.cut, null, "housing");
       }
 
       // 2. Crown pins (rotate with housing!)
       if (P.pins.visible) {
-        this._drawMesh(this.meshes.pins, Mat4.mul(Mat4.translate(0, 0, zPins), Mat4.rotZ(ringAng)), P.pins.color, P.pins.cut);
+        this._drawMesh(this.meshes.pins, Mat4.mul(Mat4.translate(0, 0, zPins), Mat4.rotZ(ringAng)), P.pins.color, P.pins.cut, null, "pins");
       }
 
       // 3. Input shaft
       if (P.inputShaft.visible) {
-        this._drawMesh(this.meshes.inputShaft, Mat4.mul(Mat4.translate(0, 0, zShIn), Mat4.rotZ(theta)), P.inputShaft.color, P.inputShaft.cut);
+        this._drawMesh(this.meshes.inputShaft, Mat4.mul(Mat4.translate(0, 0, zShIn), Mat4.rotZ(theta)), P.inputShaft.color, P.inputShaft.cut, null, "inputShaft");
       }
 
       // 4. Eccentric cams (rotate rigidly with input shaft theta!)
       if (P.eccentric.visible) {
-        this._drawMesh(this.meshes.cam1, Mat4.mul(Mat4.translate(0, 0, this.d1ZMid + zD1), Mat4.rotZ(theta)), P.eccentric.color, P.eccentric.cut);
+        this._drawMesh(this.meshes.cam1, Mat4.mul(Mat4.translate(0, 0, this.d1ZMid + zD1), Mat4.rotZ(theta)), P.eccentric.color, P.eccentric.cut, null, "eccentric");
         if (d.disc_count === 2) {
-          this._drawMesh(this.meshes.cam2, Mat4.mul(Mat4.translate(0, 0, this.d2ZMid + zD2), Mat4.rotZ(theta)), P.eccentric.color, P.eccentric.cut);
+          this._drawMesh(this.meshes.cam2, Mat4.mul(Mat4.translate(0, 0, this.d2ZMid + zD2), Mat4.rotZ(theta)), P.eccentric.color, P.eccentric.cut, null, "eccentric");
         }
       }
 
       // 5. Bearings (concentric with each disc bore)
       if (P.bearings.visible) {
-        this._drawMesh(this.meshes.bearing, Mat4.translate(ox1, oy1, this.d1ZMid + zD1), P.bearings.color, P.bearings.cut);
+        this._drawMesh(this.meshes.bearing, Mat4.translate(ox1, oy1, this.d1ZMid + zD1), P.bearings.color, P.bearings.cut, null, "bearings");
         if (d.disc_count === 2) {
-          this._drawMesh(this.meshes.bearing, Mat4.translate(ox2, oy2, this.d2ZMid + zD2), P.bearings.color, P.bearings.cut);
+          this._drawMesh(this.meshes.bearing, Mat4.translate(ox2, oy2, this.d2ZMid + zD2), P.bearings.color, P.bearings.cut, null, "bearings");
         }
       }
 
       // 6. Disc 1
       if (P.disc1.visible && this.meshes.disc1) {
         const m1 = Mat4.mul(Mat4.translate(ox1, oy1, this.d1ZMid + zD1), Mat4.rotZ(phi1));
-        this._drawMesh(this.meshes.disc1.body, m1, P.disc1.color, P.disc1.cut, holeOpts1);
-        this._drawMesh(this.meshes.disc1.holeWalls, m1, "#1e6f9f", P.disc1.cut);
+        this._drawMesh(this.meshes.disc1.body, m1, P.disc1.color, P.disc1.cut, holeOpts1, "disc1");
+        this._drawMesh(this.meshes.disc1.holeWalls, m1, "#1e6f9f", P.disc1.cut, null, "disc1");
       }
 
       // 7. Disc 2
       if (d.disc_count === 2 && P.disc2.visible && this.meshes.disc2) {
         const m2 = Mat4.mul(Mat4.translate(ox2, oy2, this.d2ZMid + zD2), Mat4.rotZ(phi2));
-        this._drawMesh(this.meshes.disc2.body, m2, P.disc2.color, P.disc2.cut, holeOpts2);
-        this._drawMesh(this.meshes.disc2.holeWalls, m2, "#b45309", P.disc2.cut);
+        this._drawMesh(this.meshes.disc2.body, m2, P.disc2.color, P.disc2.cut, holeOpts2, "disc2");
+        this._drawMesh(this.meshes.disc2.holeWalls, m2, "#b45309", P.disc2.cut, null, "disc2");
       }
 
       // 8. Output pins (fixed when output_mode === "housing")
       if (P.outputPins.visible) {
-        this._drawMesh(this.meshes.outputPins, Mat4.mul(Mat4.translate(0, 0, zOutPins), Mat4.rotZ(outAng)), P.outputPins.color, P.outputPins.cut);
+        this._drawMesh(this.meshes.outputPins, Mat4.mul(Mat4.translate(0, 0, zOutPins), Mat4.rotZ(outAng)), P.outputPins.color, P.outputPins.cut, null, "outputPins");
       }
 
       // 9. Output carrier plate & output shaft (fixed when output_mode === "housing")
       if (P.outputCarrier.visible) {
-        this._drawMesh(this.meshes.outputCarrier, Mat4.mul(Mat4.translate(0, 0, zCarrier), Mat4.rotZ(outAng)), P.outputCarrier.color, P.outputCarrier.cut);
+        this._drawMesh(this.meshes.outputCarrier, Mat4.mul(Mat4.translate(0, 0, zCarrier), Mat4.rotZ(outAng)), P.outputCarrier.color, P.outputCarrier.cut, null, "outputCarrier");
       }
     }
   }

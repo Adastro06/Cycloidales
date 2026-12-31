@@ -252,6 +252,25 @@ def calculate_dimensions(params: CycloidalInput) -> CycloidalDimensions:
             "El diámetro del eje de salida es muy cercano al círculo de pines de salida.",
         )
 
+    if disc_count == 2:
+        phase_deg = 180.0 / N
+        n_parity = "par" if N % 2 == 0 else "impar"
+        z_parity = "impar" if Z % 2 == 1 else "par"
+        extra_note = (
+            " N es par y Z es impar: al girar el Disco 2 ±180°/N, corta sus barrenos de salida en el marco de los pines (no concéntricos con el Disco 1)."
+            if N % 2 == 0
+            else " N es impar y Z es par: 180° también coincide con un paso medio de lóbulo."
+        )
+        add_diag(
+            "info",
+            "DUAL_DISC_PHASE",
+            (
+                f"Doble disco (N={N} {n_parity}, Z={Z} {z_parity}): Disco 2 desplazado 180° excéntrico "
+                f"(2·e={2.0 * e:.3f} mm entre centros) y rotado θ_fase=±{phase_deg:.2f}° sobre su propio eje."
+                f"{extra_note}"
+            ),
+        )
+
     # Cálculo rápido vectorizado del área del disco
     preview_pts = generate_profile_array(
         N=N, Z=Z, Rp=Rp, Rr_eff=Rr_eff, e=e, k1=k1, num_points=360

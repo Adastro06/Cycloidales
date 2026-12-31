@@ -63,6 +63,42 @@
   ];
 
   // ------------------------------------------------------------------
+  // 2D Element Definitions (Visibility, Color, Opacity, Line, Fill)
+  // ------------------------------------------------------------------
+  const ELEMENTS_2D = [
+    { key: "disc1", label: "Disco cicloidal 1", defaultColor: "#38bdf8", strokeVar: "--cad-disc1-stroke", fillVar: "--cad-disc1-fill", fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "disc2", label: "Disco cicloidal 2 (180°)", defaultColor: "#fb923c", strokeVar: "--cad-disc2-stroke", fillVar: "--cad-disc2-fill", fillCapable: true, lineCapable: true, defaultDash: "dashed", layerSync: "disc2" },
+    { key: "pins", label: "Pines de corona (Z)", defaultColor: "#34d399", strokeVar: "--cad-pin-stroke", fillVar: "--cad-pin-fill", fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "outputHoles", label: "Barrenos de salida", defaultColor: "#38bdf8", strokeVar: "--cad-disc1-stroke", fillVar: null, fillCapable: false, lineCapable: true, defaultDash: "auto" },
+    { key: "outputPins", label: "Pines de salida", defaultColor: "#c084fc", strokeVar: "--cad-out-stroke", fillVar: "--cad-out-fill", fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "carrier", label: "Plato de salida (A–A)", defaultColor: "#c084fc", strokeVar: "--cad-out-stroke", fillVar: "--cad-out-fill", fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "housing", label: "Carcasa y tapas", defaultColor: "#94a3b8", strokeVar: "--cad-housing-stroke", fillVar: "--cad-housing-fill", fillCapable: true, lineCapable: true, defaultDash: "solid", layerSync: "housing" },
+    { key: "bearing", label: "Rodamiento excéntrico", defaultColor: "#facc15", strokeVar: "--cad-bearing-stroke", fillVar: "--cad-bearing-fill", fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "cam", label: "Levas excéntricas", defaultColor: "#eab308", strokeVar: null, fillVar: null, fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "shafts", label: "Ejes (entrada / salida)", defaultColor: "#cbd5e1", strokeVar: "--cad-shaft-stroke", fillVar: "--cad-shaft-fill", fillCapable: true, lineCapable: true, defaultDash: "solid" },
+    { key: "axes", label: "Ejes ISO y círc. primitivos", defaultColor: "#fbbf24", strokeVar: "--cad-centerline", fillVar: null, fillCapable: false, lineCapable: true, defaultDash: "dashdot", layerSync: "axes" },
+    { key: "dims", label: "Cotas principales", defaultColor: "#e2e8f0", strokeVar: "--cad-dim", fillVar: null, fillCapable: false, lineCapable: false, defaultDash: "solid", layerSync: "dims" },
+    { key: "fabDims", label: "Cotas de fabricación", defaultColor: "#e2e8f0", strokeVar: "--cad-dim", fillVar: null, fillCapable: false, lineCapable: false, defaultDash: "solid", layerSync: "fabDims" },
+    { key: "hatch", label: "Rayado de sección (A–A)", defaultColor: "#94a3b8", strokeVar: null, fillVar: null, fillCapable: false, lineCapable: false, defaultDash: "solid", layerSync: "hatch" },
+  ];
+
+  function createDefaultElemStyles() {
+    const out = {};
+    ELEMENTS_2D.forEach((def) => {
+      out[def.key] = {
+        visible: true,
+        color: def.defaultColor,
+        customColor: false,
+        opacity: 1.0,
+        strokeScale: 1.0,
+        dash: "auto", // "auto" | "solid" | "dashed" | "dashdot"
+        fill: true,
+      };
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------
   // Application State
   // ------------------------------------------------------------------
   const state = {
@@ -77,12 +113,33 @@
     stage: 4, // 1=Corona, 2=Disco, 3=Salida, 4=Completo
     iso3d: null,
     layers: { dims: true, fabDims: true, axes: true, disc2: true, housing: true, hatch: true },
+    elemStyles: createDefaultElemStyles(),
+    viewVis: { front: {}, side: {}, iso: {} },
+    selectedElem: null,
+    emphasizedElem: null,
+    measure: {
+      mode: "pan", // "pan" | "distance" | "angle" | "radius"
+      snap: true,
+      osnap: {
+        endpoint: true,
+        midpoint: true,
+        center: true,
+        quadrant: true,
+        intersection: true,
+        nearest: false,
+      },
+      activeView: null,
+      draftPts: [],
+      hoverPt: null,
+      items: [],
+      nextId: 1,
+    },
     angleDeg: 0,
     playing: false,
     speed: 1,
     speeds: [0.5, 1, 2],
     wizStep: 1,
-    wizOpen: true,
+    wizOpen: false,
     cam: {
       front: { cx: 0, cy: 0, zoom: 1, userMoved: false },
       side: { cx: 0, cy: 0, zoom: 1, userMoved: false },
@@ -92,6 +149,84 @@
     animRaf: null,
     lastFrameTime: 0,
   };
+
+  function getElemDef(key) {
+    return ELEMENTS_2D.find((e) => e.key === key);
+  }
+
+  function getElemStyle(key) {
+    return state.elemStyles[key] || { visible: true, color: "#94a3b8", customColor: false, opacity: 1, strokeScale: 1, dash: "auto", fill: true };
+  }
+
+  function isElemVisible(key) {
+    const st = getElemStyle(key);
+    if (!st.visible) return false;
+    if (key in state.layers && !state.layers[key]) return false;
+    return true;
+  }
+
+  function isElemVisibleIn(key, viewName) {
+    if (!isElemVisible(key)) return false;
+    const map = state.viewVis && state.viewVis[viewName];
+    if (map && key in map) return !!map[key];
+    return true;
+  }
+
+  function hexToRgba(hex, alpha) {
+    const h = String(hex || "#38bdf8").replace("#", "");
+    if (h.length !== 6) return hex;
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+  }
+
+  function elemStroke(key, fallback) {
+    const st = getElemStyle(key);
+    const def = getElemDef(key);
+    if (st.customColor) return st.color;
+    return fallback || (def && def.strokeVar ? `var(${def.strokeVar})` : st.color);
+  }
+
+  function elemFill(key, fallback, customAlpha = 0.22) {
+    const st = getElemStyle(key);
+    if (!st.fill) return "none";
+    const def = getElemDef(key);
+    if (st.customColor) return hexToRgba(st.color, customAlpha);
+    return fallback || (def && def.fillVar ? `var(${def.fillVar})` : hexToRgba(st.color, customAlpha));
+  }
+
+  function elemWidth(key, basePx, inv) {
+    return basePx * getElemStyle(key).strokeScale * inv;
+  }
+
+  function elemDash(key, inv, defaultDash = "") {
+    const dash = getElemStyle(key).dash;
+    if (dash === "solid") return "";
+    if (dash === "dashed") return `${4.8 * inv} ${2.8 * inv}`;
+    if (dash === "dashdot") return `${8 * inv} ${3 * inv} ${1.5 * inv} ${3 * inv}`;
+    return defaultDash;
+  }
+
+  function applyElemStrokeAttrs(attrs, key, basePx, inv, fallbackColor = null, defaultDash = "") {
+    const st = getElemStyle(key);
+    const isSel = state.selectedElem === key;
+    const hasEmph = state.emphasizedElem !== null;
+    const isEmph = state.emphasizedElem === key;
+    const emphDim = hasEmph && !isEmph ? 0.16 : 1.0;
+    const strokeBoost = isEmph ? 1.45 : isSel ? 1.32 : 1.0;
+
+    attrs["data-elem-key"] = key;
+    attrs.stroke = elemStroke(key, fallbackColor);
+    attrs["stroke-width"] = elemWidth(key, basePx * strokeBoost, inv);
+    attrs["stroke-opacity"] = st.opacity * emphDim;
+    const d = elemDash(key, inv, defaultDash);
+    if (d) attrs["stroke-dasharray"] = d;
+    if ("fill" in attrs && attrs.fill !== "none") {
+      attrs["fill-opacity"] = st.opacity * emphDim;
+    }
+    return attrs;
+  }
 
   // Fallback computation in case opened outside pywebview for debugging
   function hasBridge() {
@@ -520,9 +655,11 @@
     badge.className = "tab-count" + (errs > 0 ? " err" : warns > 0 ? " warn" : "");
 
     // KPI grid
+    const phaseDeg = 180 / d.lobes_N;
     const kpis = [
       { label: "Relación efectiva (i)", val: `${d.effective_ratio}:1`, sub: `${d.output_mode === "housing" ? "Carcasa gira (+)" : "Flecha gira (-)"} · N=${d.lobes_N} / Z=${d.pins_Z}` },
-      { label: "Excentricidad (e)", val: `${fmt(d.eccentricity_e_mm, 3)} mm`, sub: `K1 = ${fmt(d.k1_factor, 2)}` },
+      { label: "Excentricidad (e)", val: `${fmt(d.eccentricity_e_mm, 3)} mm`, sub: `K1 = ${fmt(d.k1_factor, 2)} · 2e = ${fmt(d.eccentricity_e_mm * 2, 3)}` },
+      { label: "Fase Disco 2 (180°)", val: d.disc_count === 2 ? `±${fmt(phaseDeg, 2)}°` : "N/A (1 disco)", sub: d.disc_count === 2 ? `360°/(2N) · Δ centros ${fmt(d.eccentricity_e_mm * 2, 2)} mm` : "Activa 2 discos para balanceo" },
       { label: "Rodillos corona", val: `Ø${fmt(d.pin_diameter_Dr_mm, 2)} mm`, sub: `Paso ${fmt(d.pin_chord_pitch_mm, 2)} · Holg. ${fmt(d.pin_clearance_mm, 2)}`, cls: d.pin_clearance_mm <= 0 ? "err" : d.pin_clearance_mm < state.params.min_pin_clearance_mm ? "warn" : "" },
       { label: "Ø Ext. carcasa", val: `Ø${fmt(d.housing_outer_radius_mm * 2, 1)} mm`, sub: `Int. Ø${fmt(d.housing_inner_radius_mm * 2, 1)} mm` },
       { label: "Ancho total carcasa", val: `${fmt(d.total_housing_width_mm, 1)} mm`, sub: `${d.disc_count} × ${fmt(d.disc_thickness_mm, 1)} mm` },
@@ -539,6 +676,9 @@
         (k) => `<div class="kpi-card ${k.cls || ""}"><div class="kpi-label">${k.label}</div><div class="kpi-val mono">${k.val}</div><div class="kpi-sub">${k.sub}</div></div>`
       )
       .join("");
+
+    // Assembly & Phase guide tab
+    renderAssemblyTab(d);
 
     // Diagnostics
     const diagList = $("diagList");
@@ -593,6 +733,138 @@
     }
 
     renderViews();
+  }
+
+  // ------------------------------------------------------------------
+  // Dual-Disc Phase & CAD Assembly Guide Tab
+  // ------------------------------------------------------------------
+  function buildAssemblyCopyText(d) {
+    const N = d.lobes_N;
+    const Z = d.pins_Z;
+    const e = d.eccentricity_e_mm;
+    const twoE = 2 * e;
+    const phaseDeg = 180 / N;
+    const nParity = N % 2 === 0 ? "par" : "impar";
+    const zParity = Z % 2 === 1 ? "impar" : "par";
+    const holeNote = N % 2 === 0
+      ? `Como N=${N} es par (Z=${Z} impar), rotar el DXF/pieza 180° NO engrana. Debes rotar el Disco 2 ±${fmt(phaseDeg, 2)}° sobre su propio eje y cortar sus ${d.output_pin_count} barrenos de salida en la fase de los pines (no girados ${fmt(phaseDeg, 2)}° respecto al marco global).`
+      : `Como N=${N} es impar (Z=${Z} par), rotar el Disco 2 ±${fmt(phaseDeg, 2)}° equivale en engrane a rotarlo 180° sobre su propio centro.`;
+    return (
+      `Guía de Fase y Ensamblaje CAD (Onshape) — Cycloidal Lab\n` +
+      `i=${d.effective_ratio}:1 | N=${N} (${nParity}) | Z=${Z} (${zParity}) | Discos=${d.disc_count}\n` +
+      `Excentricidad e = ${fmt(e, 3)} mm | Separación entre centros (2·e) = ${fmt(twoE, 3)} mm\n` +
+      `Rotación de fase Disco 2: θ = 360°/(2·N) = ±${fmt(phaseDeg, 2)}° sobre su propio centro\n` +
+      `Barrenos de salida: ${d.output_pin_count} × Ø${fmt(d.output_hole_diameter_mm, 2)} mm en PCD Ø${fmt(d.output_pitch_radius_mm * 2, 2)} mm (Pines Ø${fmt(d.output_pin_diameter_mm, 2)} mm)\n\n` +
+      `Checklist de relaciones (Mates):\n` +
+      `1. Desplaza el centro del Disco 2 exactamente ${fmt(e, 3)} mm en dirección opuesta (180°) al Disco 1 (distancia 2·e = ${fmt(twoE, 3)} mm).\n` +
+      `2. Orienta el Disco 2 rotado ±${fmt(phaseDeg, 2)}° sobre su eje central (${holeNote})\n` +
+      `3. Libera la concentricidad directa entre los barrenos de salida de ambos discos: deben verse desplazados ${fmt(twoE, 3)} mm (en media luna).\n` +
+      `4. Cada disco debe tener sus ${d.output_pin_count} barrenos tangentes a los ${d.output_pin_count} pines de salida Ø${fmt(d.output_pin_diameter_mm, 2)} mm en PCD Ø${fmt(d.output_pitch_radius_mm * 2, 2)} mm.`
+    );
+  }
+
+  function renderAssemblyTab(d) {
+    const host = $("assemblyContent");
+    const badge = $("asmBadge");
+    if (!host || !d) return;
+
+    const isDual = d.disc_count === 2;
+    if (badge) {
+      badge.textContent = isDual ? "2D" : "1D";
+      badge.className = "tab-count" + (isDual ? " warn" : "");
+    }
+
+    const N = d.lobes_N;
+    const Z = d.pins_Z;
+    const e = d.eccentricity_e_mm;
+    const twoE = 2 * e;
+    const phaseDeg = 180 / N;
+    const nParity = N % 2 === 0 ? "par" : "impar";
+    const zParity = Z % 2 === 1 ? "impar" : "par";
+    const pcdOut = d.output_pitch_radius_mm * 2;
+
+    if (!isDual) {
+      host.innerHTML = `
+        <div class="asm-card">
+          <div class="asm-card-head">Configuración actual: 1 disco</div>
+          <div class="asm-text">
+            No se requiere desfase de segundo disco. Para un reductor balanceado que cancele la vibración radial y duplique la capacidad de par, cambia a <b>2 discos (180°)</b> en la sección <i>2. Discos y Salida</i>.
+          </div>
+          <div class="asm-kv-grid mono">
+            <div class="asm-kv"><span>Excentricidad (e)</span><strong>${fmt(e, 3)} mm</strong></div>
+            <div class="asm-kv"><span>Si usas 2 discos: 2·e</span><strong>${fmt(twoE, 3)} mm</strong></div>
+            <div class="asm-kv"><span>N / Z (paridad)</span><strong>${N} (${nParity}) / ${Z} (${zParity})</strong></div>
+            <div class="asm-kv"><span>θ_fase futuro (180°/N)</span><strong>±${fmt(phaseDeg, 2)}°</strong></div>
+          </div>
+        </div>
+        <div class="asm-card">
+          <div class="asm-card-head">Pines y barrenos de salida</div>
+          <div class="asm-kv-grid mono">
+            <div class="asm-kv"><span>Barrenos en disco</span><strong>${d.output_pin_count}×Ø${fmt(d.output_hole_diameter_mm, 2)}</strong></div>
+            <div class="asm-kv"><span>Pines de salida</span><strong>${d.output_pin_count}×Ø${fmt(d.output_pin_diameter_mm, 2)}</strong></div>
+            <div class="asm-kv"><span>PCD salida</span><strong>Ø${fmt(pcdOut, 2)} mm</strong></div>
+            <div class="asm-kv"><span>Holgura radial (c)</span><strong>${fmt(d.profile_clearance_mm, 2)} mm</strong></div>
+          </div>
+        </div>
+        <div class="asm-card">
+          <div class="asm-card-head">Nota rápida de ensamblaje</div>
+          <div class="asm-ok-box">
+            Asegúrate de que el centro del disco coincida con la pista excéntrica (+${fmt(e, 3)} mm) y que sus ${d.output_pin_count} barrenos queden tangentes a los pines de salida sin bloquear su rotación relativa.
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const parityBox = N % 2 === 0
+      ? `<div class="asm-warn-box"><b>⚠ N=${N} par · Z=${Z} impar:</b> A 180° de un pin de corona hay un espacio entre dos pines. <b>NO</b> basta con desplazar una copia igual ni rotarla 180° (chocaría con los pines). Debes rotar el Disco 2 <b>±${fmt(phaseDeg, 2)}°</b> y cortar sus barrenos de salida alineados al marco de los pines (no girados ${fmt(phaseDeg, 2)}°).</div>`
+      : `<div class="asm-ok-box"><b>✓ N=${N} impar · Z=${Z} par:</b> Rotar el Disco 2 <b>±${fmt(phaseDeg, 2)}°</b> equivale geométricamente en los lóbulos a rotarlo <b>180°</b> sobre su propio centro.</div>`;
+
+    host.innerHTML = `
+      <div class="asm-card">
+        <div class="asm-card-head"><span>1. Fase geométrica (2 discos)</span></div>
+        <div class="asm-kv-grid mono">
+          <div class="asm-kv"><span>N lóbulos / Z pines</span><strong>${N} (${nParity}) / ${Z} (${zParity})</strong></div>
+          <div class="asm-kv"><span>Excentricidad (e)</span><strong>${fmt(e, 3)} mm</strong></div>
+          <div class="asm-kv"><span>Desfase excéntrica</span><strong>180° (2·e = ${fmt(twoE, 3)} mm)</strong></div>
+          <div class="asm-kv"><span>θ_fase = 360°/(2·N)</span><strong>±${fmt(phaseDeg, 2)}°</strong></div>
+        </div>
+        ${parityBox}
+      </div>
+      <div class="asm-card">
+        <div class="asm-card-head"><span>2. Barrenos de salida (¡clave!)</span></div>
+        <div class="asm-text">
+          En vista frontal los barrenos de ambos discos <b>NO son concéntricos entre sí</b>: deben verse desplazados <b>2·e = ${fmt(twoE, 3)} mm</b> en direcciones opuestas formando una <b>media luna</b> (como el disco azul y naranja arriba).
+        </div>
+        <div class="asm-kv-grid mono">
+          <div class="asm-kv"><span>Barrenos (c/disco)</span><strong>${d.output_pin_count}×Ø${fmt(d.output_hole_diameter_mm, 2)} mm</strong></div>
+          <div class="asm-kv"><span>Pines de salida</span><strong>${d.output_pin_count}×Ø${fmt(d.output_pin_diameter_mm, 2)} mm</strong></div>
+          <div class="asm-kv"><span>PCD salida (2·Rsal)</span><strong>Ø${fmt(pcdOut, 2)} mm</strong></div>
+          <div class="asm-kv"><span>Separación centros</span><strong>${fmt(twoE, 3)} mm</strong></div>
+        </div>
+      </div>
+      <div class="asm-card">
+        <div class="asm-card-head">
+          <span>3. Mates en Onshape / CAD</span>
+          <button id="btnCopyAsmGuide" class="btn sm primary">Copiar guía</button>
+        </div>
+        <ol class="asm-checklist">
+          <li>Desplaza el centro del Disco 2 <b>${fmt(e, 3)} mm</b> en dirección opuesta (<b>180°</b>) al Disco 1 sobre la segunda leva excéntrica.</li>
+          <li>Rota el Disco 2 <b>±${fmt(phaseDeg, 2)}°</b> sobre su propio eje central (o usa <i>Mirror</i> simétrico respecto al plano medio si tus barrenos conservan alineación).</li>
+          <li><b>Libera la concentricidad</b> entre los barrenos de ambos discos (Δ = <b>${fmt(twoE, 3)} mm</b>).</li>
+          <li>Restringe cada barreno <b>Ø${fmt(d.output_hole_diameter_mm, 2)}</b> tangente a su pin <b>Ø${fmt(d.output_pin_diameter_mm, 2)}</b> en <b>PCD Ø${fmt(pcdOut, 2)}</b>.</li>
+        </ol>
+      </div>
+    `;
+
+    const copyBtn = $("btnCopyAsmGuide");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const txt = buildAssemblyCopyText(d);
+        if (hasBridge()) await window.pywebview.api.copy_text(txt);
+        showToast("Guía de fase y ensamblaje copiada");
+      });
+    }
   }
 
   // ------------------------------------------------------------------
@@ -668,6 +940,8 @@
 
   function bindPanZoom(viewName, svg) {
     let dragging = false;
+    let downBtn = 0;
+    let downTarget = null;
     let startX = 0;
     let startY = 0;
     let startCx = 0;
@@ -697,8 +971,20 @@
     }, { passive: false });
 
     svg.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0) return;
+      // Allow middle/right button pan even while measuring
+      if (state.measure.mode !== "pan" && ev.button === 0) {
+        const bounds = viewName === "front" ? getFrontBounds() : getSideBounds();
+        const vb = computeViewBox(viewName, bounds);
+        const raw = clientToSvgWorld(svg, vb, ev.clientX, ev.clientY);
+        const pt = state.measure.snap ? findNearestSnap(viewName, raw.x, raw.y, vb.pxPerMm) : { x: raw.x, y: raw.y, snapped: false, label: "" };
+        handleMeasureClick(viewName, pt);
+        return;
+      }
+      if (ev.button !== 0 && ev.button !== 1 && ev.button !== 2) return;
+      if (ev.button === 1) ev.preventDefault();
       dragging = true;
+      downBtn = ev.button;
+      downTarget = ev.target;
       svg.setPointerCapture(ev.pointerId);
       const bounds = viewName === "front" ? getFrontBounds() : getSideBounds();
       const vb = computeViewBox(viewName, bounds);
@@ -710,18 +996,774 @@
     });
 
     svg.addEventListener("pointermove", (ev) => {
-      if (!dragging) return;
-      const cam = state.cam[viewName];
-      cam.userMoved = true;
-      cam.cx = startCx - (ev.clientX - startX) / lastPxPerMm;
-      cam.cy = startCy - (ev.clientY - startY) / lastPxPerMm;
-      renderViews();
+      if (dragging) {
+        const cam = state.cam[viewName];
+        cam.userMoved = true;
+        cam.cx = startCx - (ev.clientX - startX) / lastPxPerMm;
+        cam.cy = startCy - (ev.clientY - startY) / lastPxPerMm;
+        renderViews();
+        return;
+      }
+      if (state.measure.mode !== "pan") {
+        const bounds = viewName === "front" ? getFrontBounds() : getSideBounds();
+        const vb = computeViewBox(viewName, bounds);
+        const raw = clientToSvgWorld(svg, vb, ev.clientX, ev.clientY);
+        const pt = state.measure.snap ? findNearestSnap(viewName, raw.x, raw.y, vb.pxPerMm) : { x: raw.x, y: raw.y, snapped: false, label: "" };
+        state.measure.hoverPt = { ...pt, view: viewName };
+        if (viewName === "front") renderFrontView();
+        else renderSideView();
+      }
     });
 
-    svg.addEventListener("pointerup", () => {
-      dragging = false;
+    svg.addEventListener("pointerleave", () => {
+      if (state.measure.hoverPt && state.measure.hoverPt.view === viewName) {
+        state.measure.hoverPt = null;
+        if (viewName === "front") renderFrontView();
+        else renderSideView();
+      }
     });
-    svg.addEventListener("dblclick", () => fitView(viewName));
+
+    svg.addEventListener("pointerup", (ev) => {
+      const wasDragging = dragging;
+      const btn = downBtn;
+      const target = downTarget;
+      dragging = false;
+      downTarget = null;
+      if (!wasDragging) return;
+      const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+      if (moved < 5) {
+        const hit = target && target.closest ? target.closest("[data-elem-key]") : null;
+        const elemKey = hit && hit.dataset ? hit.dataset.elemKey : null;
+        if (btn === 0 && state.measure.mode === "pan") {
+          selectElement2D(elemKey);
+        } else if (btn === 2) {
+          if (elemKey) selectElement2D(elemKey);
+          openCadContextMenu(elemKey, ev.clientX, ev.clientY, viewName);
+        }
+      }
+    });
+    svg.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+    });
+    svg.addEventListener("dblclick", () => {
+      if (state.measure.mode === "pan") fitView(viewName);
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Interactive 2D Measurement Tool (Distance, Angle, Radius/Diameter)
+  // ------------------------------------------------------------------
+  function clientToSvgWorld(svg, vb, clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    const fx = (clientX - rect.left) / Math.max(1, rect.width);
+    const fy = (clientY - rect.top) / Math.max(1, rect.height);
+    return { x: vb.x + fx * vb.w, y: vb.y + fy * vb.h };
+  }
+
+  function getSnapPoints(viewName) {
+    const d = state.dims;
+    if (!d) return [];
+    const os = state.measure.osnap || {};
+    const pts = [];
+    const push = (x, y, kind, label) => {
+      if (os[kind]) pts.push({ x, y, kind, label });
+    };
+    const theta = (state.angleDeg * Math.PI) / 180;
+    const isHousingOut = d.output_mode === "housing";
+    const ringAng = isHousingOut ? theta / d.pins_Z : 0;
+    const phiOut = isHousingOut ? 0 : -theta / d.lobes_N;
+    const phi1 = isHousingOut ? 0 : -theta / d.lobes_N;
+    const e = d.eccentricity_e_mm;
+
+    if (viewName === "front") {
+      const ex = e * Math.cos(theta);
+      const ey = -e * Math.sin(theta);
+      push(0, 0, "center", "Centro (0,0)");
+      push(0, 0, "intersection", "Intersección ejes");
+      push(ex, ey, "center", "Centro Disco 1");
+      if (d.disc_count === 2) push(-ex, -ey, "center", "Centro Disco 2");
+
+      // Crown pin centers & quadrants
+      for (let k = 0; k < d.pins_Z; k++) {
+        const ang = (2 * Math.PI * k) / d.pins_Z + ringAng;
+        const cx = d.pitch_radius_Rp_mm * Math.cos(ang);
+        const cy = -d.pitch_radius_Rp_mm * Math.sin(ang);
+        push(cx, cy, "center", `Centro pin #${k + 1}`);
+        const rr = d.pin_radius_Rr_mm;
+        push(cx + rr, cy, "quadrant", `Cuadrante pin #${k + 1}`);
+        push(cx - rr, cy, "quadrant", `Cuadrante pin #${k + 1}`);
+        push(cx, cy + rr, "quadrant", `Cuadrante pin #${k + 1}`);
+        push(cx, cy - rr, "quadrant", `Cuadrante pin #${k + 1}`);
+      }
+      // Output pin centers & output hole centers
+      for (let m = 0; m < d.output_pin_count; m++) {
+        const ang = (2 * Math.PI * m) / d.output_pin_count + phiOut;
+        const px = d.output_pitch_radius_mm * Math.cos(ang);
+        const py = -d.output_pitch_radius_mm * Math.sin(ang);
+        push(px, py, "center", `Pin salida #${m + 1}`);
+        push(ex + px, ey + py, "center", `Barreno D1 #${m + 1}`);
+        if (d.disc_count === 2) {
+          push(-ex + px, -ey + py, "center", `Barreno D2 #${m + 1}`);
+        }
+        const rpo = d.output_pin_diameter_mm * 0.5;
+        push(px + rpo, py, "quadrant", "Cuadrante pin sal.");
+        push(px - rpo, py, "quadrant", "Cuadrante pin sal.");
+        push(px, py + rpo, "quadrant", "Cuadrante pin sal.");
+        push(px, py - rpo, "quadrant", "Cuadrante pin sal.");
+      }
+      // Key quadrants & axis intersections (Rp, housing inner/outer, shaft, bearing)
+      const qRadii = [
+        [d.housing_outer_radius_mm, "Carcasa ext."],
+        [d.housing_inner_radius_mm, "Carcasa int."],
+        [d.pitch_radius_Rp_mm, "PCD corona"],
+        [d.input_shaft_diameter_mm * 0.5, "Eje ent."],
+      ];
+      qRadii.forEach(([r, lbl]) => {
+        push(r, 0, "quadrant", `Cuadrante ${lbl}`);
+        push(-r, 0, "quadrant", `Cuadrante ${lbl}`);
+        push(0, r, "quadrant", `Cuadrante ${lbl}`);
+        push(0, -r, "quadrant", `Cuadrante ${lbl}`);
+        push(r, 0, "intersection", `Int. ${lbl}`);
+        push(-r, 0, "intersection", `Int. ${lbl}`);
+        push(0, r, "intersection", `Int. ${lbl}`);
+        push(0, -r, "intersection", `Int. ${lbl}`);
+      });
+      const rBrg = d.eccentric_bearing_od_mm * 0.5;
+      push(ex + rBrg, ey, "quadrant", "Cuadrante Rod. OD");
+      push(ex - rBrg, ey, "quadrant", "Cuadrante Rod. OD");
+      push(ex, ey + rBrg, "quadrant", "Cuadrante Rod. OD");
+      push(ex, ey - rBrg, "quadrant", "Cuadrante Rod. OD");
+
+      // Midpoints between adjacent crown pins (chord midpoints)
+      if (os.midpoint) {
+        for (let k = 0; k < d.pins_Z; k++) {
+          const a1 = (2 * Math.PI * k) / d.pins_Z + ringAng;
+          const a2 = (2 * Math.PI * (k + 1)) / d.pins_Z + ringAng;
+          const mx = 0.5 * d.pitch_radius_Rp_mm * (Math.cos(a1) + Math.cos(a2));
+          const my = -0.5 * d.pitch_radius_Rp_mm * (Math.sin(a1) + Math.sin(a2));
+          push(mx, my, "midpoint", "Punto medio pines");
+        }
+      }
+
+      // Nearest point on Disc 1 profile curve
+      if (os.nearest && state.profile && state.profile.length > 0) {
+        const c1 = Math.cos(phi1), s1 = Math.sin(phi1);
+        for (let i = 0; i < state.profile.length; i += 4) {
+          const p = state.profile[i];
+          const gx = ex + p[0] * c1 - p[1] * s1;
+          const gy = ey - (p[0] * s1 + p[1] * c1);
+          push(gx, gy, "nearest", "Más cercano (Disco 1)");
+        }
+      }
+    } else {
+      const wTot = d.total_housing_width_mm;
+      const rearT = d.rear_wall_thickness_mm;
+      const flangeT = d.flange_thickness_mm;
+      const clr = d.axial_clearance_mm;
+      const discT = d.disc_thickness_mm;
+      const discSp = d.disc_spacing_mm;
+      const stackX0 = rearT + clr;
+      const carrierX0 = stackX0 + d.disc_stack_width_mm + clr;
+      const carrierT = d.output_carrier_thickness_mm;
+      const rHOut = d.housing_outer_radius_mm;
+      const rHIn = d.housing_inner_radius_mm;
+      const rShIn = d.input_shaft_diameter_mm * 0.5;
+      const rShOut = d.output_shaft_diameter_mm * 0.5;
+      const ey1 = -e * Math.sin(theta);
+      const ey2 = e * Math.sin(theta);
+
+      const xStops = [0, rearT, stackX0, stackX0 + discT, wTot - flangeT, wTot, carrierX0, carrierX0 + carrierT];
+      xStops.forEach((x) => {
+        push(x, 0, "intersection", "Intersección eje");
+        push(x, -rHOut, "endpoint", "Esquina carcasa");
+        push(x, rHOut, "endpoint", "Esquina carcasa");
+        push(x, -rHIn, "endpoint", "Esquina int. carcasa");
+        push(x, rHIn, "endpoint", "Esquina int. carcasa");
+      });
+      push(wTot * 0.5, -rHOut, "midpoint", "Medio carcasa ext.");
+      push(wTot * 0.5, rHOut, "midpoint", "Medio carcasa ext.");
+      push(wTot * 0.5, -rHIn, "midpoint", "Medio carcasa int.");
+      push(wTot * 0.5, rHIn, "midpoint", "Medio carcasa int.");
+      push(stackX0 + discT * 0.5, ey1, "center", "Centro Disco 1");
+      push(stackX0, ey1, "midpoint", "Borde Disco 1");
+      push(stackX0 + discT, ey1, "midpoint", "Borde Disco 1");
+      if (d.disc_count === 2) {
+        const d2X0 = stackX0 + discT + discSp;
+        push(d2X0 + discT * 0.5, ey2, "center", "Centro Disco 2");
+        push(d2X0, ey2, "midpoint", "Borde Disco 2");
+        push(d2X0 + discT, ey2, "midpoint", "Borde Disco 2");
+      }
+      push(0, -rShIn, "endpoint", "Esquina eje ent.");
+      push(0, rShIn, "endpoint", "Esquina eje ent.");
+      push(wTot, -rShOut, "endpoint", "Esquina eje sal.");
+      push(wTot, rShOut, "endpoint", "Esquina eje sal.");
+      push(carrierX0 + carrierT * 0.5, 0, "center", "Centro plato sal.");
+    }
+    return pts;
+  }
+
+  function findNearestSnap(viewName, wx, wy, pxPerMm) {
+    const maxDistMm = 12 / Math.max(0.25, pxPerMm);
+    let best = null;
+    let bestD = maxDistMm;
+    const pts = getSnapPoints(viewName);
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const dist = Math.hypot(p.x - wx, p.y - wy);
+      if (dist < bestD) {
+        bestD = dist;
+        best = p;
+      }
+    }
+    if (best) return { x: best.x, y: best.y, snapped: true, kind: best.kind, label: best.label };
+    return { x: wx, y: wy, snapped: false, kind: "", label: "" };
+  }
+
+  function setMeasureMode(mode) {
+    state.measure.mode = mode;
+    state.measure.draftPts = [];
+    state.measure.activeView = null;
+    state.measure.hoverPt = null;
+    document.querySelectorAll("[data-measure]").forEach((b) => {
+      b.classList.toggle("on", b.dataset.measure === mode);
+    });
+    const measuring = mode !== "pan";
+    $("svgFront").classList.toggle("measuring", measuring);
+    $("svgSide").classList.toggle("measuring", measuring);
+    updateMeasureHint();
+    if (measuring) {
+      openDrawerTab("measures");
+    }
+    renderViews();
+  }
+
+  function updateMeasureHint() {
+    const h = $("measureStatusHint");
+    if (!h) return;
+    const m = state.measure.mode;
+    const n = state.measure.draftPts.length;
+    if (m === "pan") h.textContent = "Modo Mover activo. Elige Dist., Ángulo o Radio en la barra superior para medir sobre las vistas 2D.";
+    else if (m === "distance") h.textContent = n === 0 ? "Distancia: haz clic en el primer punto." : "Distancia: haz clic en el segundo punto (Esc para cancelar).";
+    else if (m === "angle") h.textContent = n === 0 ? "Ángulo: clic en punto A." : n === 1 ? "Ángulo: clic en el vértice B." : "Ángulo: clic en punto C (Esc para cancelar).";
+    else if (m === "radius") h.textContent = n === 0 ? "Radio / Ø: haz clic en el centro del círculo." : "Radio / Ø: haz clic en un punto del borde.";
+  }
+
+  function handleMeasureClick(viewName, pt) {
+    const ms = state.measure;
+    if (ms.draftPts.length > 0 && ms.activeView !== viewName) {
+      ms.draftPts = [];
+    }
+    ms.activeView = viewName;
+    ms.draftPts.push({ x: pt.x, y: pt.y });
+
+    const needed = ms.mode === "angle" ? 3 : 2;
+    if (ms.draftPts.length >= needed) {
+      const pts = ms.draftPts.slice(0, needed);
+      let item = null;
+      if (ms.mode === "distance") {
+        const dx = pts[1].x - pts[0].x;
+        const dy = -(pts[1].y - pts[0].y); // math Y-up
+        const dist = Math.hypot(dx, dy);
+        const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+        item = {
+          id: ms.nextId++,
+          view: viewName,
+          type: "distance",
+          pts,
+          label: `${fmt(dist, 2)} mm`,
+          sub: `ΔX=${fmt(Math.abs(dx), 2)} · ΔY=${fmt(Math.abs(dy), 2)} · ${fmt(ang, 1)}°`,
+        };
+      } else if (ms.mode === "angle") {
+        const [a, b, c] = pts;
+        const v1x = a.x - b.x, v1y = -(a.y - b.y);
+        const v2x = c.x - b.x, v2y = -(c.y - b.y);
+        const m1 = Math.hypot(v1x, v1y) || 1;
+        const m2 = Math.hypot(v2x, v2y) || 1;
+        const dot = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+        const deg = (Math.acos(dot) * 180) / Math.PI;
+        item = {
+          id: ms.nextId++,
+          view: viewName,
+          type: "angle",
+          pts,
+          label: `${fmt(deg, 2)}°`,
+          sub: `Suplementario: ${fmt(360 - deg, 2)}°`,
+        };
+      } else if (ms.mode === "radius") {
+        const r = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        item = {
+          id: ms.nextId++,
+          view: viewName,
+          type: "radius",
+          pts,
+          label: `R ${fmt(r, 2)} · Ø ${fmt(r * 2, 2)} mm`,
+          sub: `Centro (${fmt(pts[0].x, 1)}, ${fmt(-pts[0].y, 1)})`,
+        };
+      }
+      if (item) {
+        ms.items.push(item);
+        showToast(`Medición registrada: ${item.label}`);
+      }
+      ms.draftPts = [];
+      ms.activeView = null;
+      renderMeasurementsList();
+    }
+    updateMeasureHint();
+    renderViews();
+  }
+
+  function clearMeasures() {
+    state.measure.items = [];
+    state.measure.draftPts = [];
+    state.measure.activeView = null;
+    renderMeasurementsList();
+    updateMeasureHint();
+    renderViews();
+  }
+
+  function drawMeasureItem(svg, m, inv, isPreview = false) {
+    const col = isPreview ? "#f59e0b" : "#38bdf8";
+    const dash = isPreview ? `${4 * inv} ${2.5 * inv}` : "";
+    const g = el("g", { opacity: isPreview ? 0.92 : 1 }, svg);
+
+    if (m.type === "distance" && m.pts.length >= 2) {
+      const [p1, p2] = m.pts;
+      el("line", { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: col, "stroke-width": 1.6 * inv, "stroke-dasharray": dash }, g);
+      el("circle", { cx: p1.x, cy: p1.y, r: 2.8 * inv, fill: col }, g);
+      el("circle", { cx: p2.x, cy: p2.y, r: 2.8 * inv, fill: col }, g);
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      addDimLabel(g, (p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5 - 9 * inv, m.label || `${fmt(dist, 2)} mm`, inv, col, 10);
+    } else if (m.type === "radius" && m.pts.length >= 2) {
+      const [c, p] = m.pts;
+      const r = Math.hypot(p.x - c.x, p.y - c.y);
+      el("circle", { cx: c.x, cy: c.y, r, fill: "none", stroke: col, "stroke-width": 1.25 * inv, "stroke-dasharray": `${5 * inv} ${3 * inv}` }, g);
+      el("line", { x1: c.x, y1: c.y, x2: p.x, y2: p.y, stroke: col, "stroke-width": 1.6 * inv }, g);
+      el("circle", { cx: c.x, cy: c.y, r: 2.8 * inv, fill: col }, g);
+      el("circle", { cx: p.x, cy: p.y, r: 2.8 * inv, fill: col }, g);
+      addDimLabel(g, (c.x + p.x) * 0.5, (c.y + p.y) * 0.5 - 9 * inv, m.label || `R${fmt(r, 2)} · Ø${fmt(r * 2, 2)}`, inv, col, 10);
+    } else if (m.type === "angle" && m.pts.length >= 2) {
+      const a = m.pts[0];
+      const b = m.pts[1];
+      el("line", { x1: b.x, y1: b.y, x2: a.x, y2: a.y, stroke: col, "stroke-width": 1.5 * inv, "stroke-dasharray": dash }, g);
+      el("circle", { cx: a.x, cy: a.y, r: 2.6 * inv, fill: col }, g);
+      el("circle", { cx: b.x, cy: b.y, r: 3.1 * inv, fill: col }, g);
+      if (m.pts.length >= 3) {
+        const c = m.pts[2];
+        el("line", { x1: b.x, y1: b.y, x2: c.x, y2: c.y, stroke: col, "stroke-width": 1.5 * inv, "stroke-dasharray": dash }, g);
+        el("circle", { cx: c.x, cy: c.y, r: 2.6 * inv, fill: col }, g);
+        const ang1 = Math.atan2(a.y - b.y, a.x - b.x);
+        const ang2 = Math.atan2(c.y - b.y, c.x - b.x);
+        let diff = ang2 - ang1;
+        while (diff <= -Math.PI) diff += 2 * Math.PI;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        const rArc = Math.min(24 * inv, Math.max(10 * inv, Math.min(Math.hypot(a.x - b.x, a.y - b.y), Math.hypot(c.x - b.x, c.y - b.y)) * 0.45));
+        const sx = b.x + rArc * Math.cos(ang1);
+        const sy = b.y + rArc * Math.sin(ang1);
+        const ex = b.x + rArc * Math.cos(ang1 + diff);
+        const ey = b.y + rArc * Math.sin(ang1 + diff);
+        const sweep = diff >= 0 ? 1 : 0;
+        el("path", { d: `M ${sx} ${sy} A ${rArc} ${rArc} 0 0 ${sweep} ${ex} ${ey}`, fill: "none", stroke: col, "stroke-width": 1.3 * inv }, g);
+        const midAng = ang1 + diff * 0.5;
+        const deg = (Math.abs(diff) * 180) / Math.PI;
+        addDimLabel(g, b.x + (rArc + 14 * inv) * Math.cos(midAng), b.y + (rArc + 14 * inv) * Math.sin(midAng), m.label || `${fmt(deg, 2)}°`, inv, col, 10);
+      }
+    }
+  }
+
+  function renderMeasurements(viewName, svg, inv) {
+    const ms = state.measure;
+    ms.items.filter((m) => m.view === viewName).forEach((m) => drawMeasureItem(svg, m, inv, false));
+
+    if (ms.mode !== "pan") {
+      if (ms.activeView === viewName && ms.draftPts.length > 0) {
+        const previewPts = ms.hoverPt && ms.hoverPt.view === viewName
+          ? [...ms.draftPts, { x: ms.hoverPt.x, y: ms.hoverPt.y }]
+          : ms.draftPts.slice();
+        if (previewPts.length >= 2) {
+          drawMeasureItem(svg, { type: ms.mode, pts: previewPts }, inv, true);
+        } else {
+          el("circle", { cx: previewPts[0].x, cy: previewPts[0].y, r: 3.0 * inv, fill: "#f59e0b" }, svg);
+        }
+      }
+      if (ms.hoverPt && ms.hoverPt.view === viewName) {
+        const hp = ms.hoverPt;
+        const r = 4.5 * inv;
+        if (hp.snapped) {
+          const k = hp.kind || "center";
+          const col = "#22c55e";
+          const sw = 1.65 * inv;
+          if (k === "endpoint") {
+            el("rect", { x: hp.x - r, y: hp.y - r, width: r * 2, height: r * 2, fill: "none", stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+          } else if (k === "midpoint") {
+            const ptsStr = `${hp.x},${hp.y - r * 1.15} ${hp.x - r * 1.1},${hp.y + r * 0.9} ${hp.x + r * 1.1},${hp.y + r * 0.9}`;
+            el("polygon", { points: ptsStr, fill: "none", stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+          } else if (k === "quadrant") {
+            const ptsStr = `${hp.x},${hp.y - r * 1.15} ${hp.x + r * 1.15},${hp.y} ${hp.x},${hp.y + r * 1.15} ${hp.x - r * 1.15},${hp.y}`;
+            el("polygon", { points: ptsStr, fill: "none", stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+          } else if (k === "intersection") {
+            el("line", { x1: hp.x - r, y1: hp.y - r, x2: hp.x + r, y2: hp.y + r, stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+            el("line", { x1: hp.x - r, y1: hp.y + r, x2: hp.x + r, y2: hp.y - r, stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+          } else if (k === "nearest") {
+            const ptsStr = `${hp.x - r},${hp.y - r} ${hp.x + r},${hp.y - r} ${hp.x - r},${hp.y + r} ${hp.x + r},${hp.y + r}`;
+            el("polygon", { points: ptsStr, fill: "none", stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+          } else {
+            // center
+            el("circle", { cx: hp.x, cy: hp.y, r: r * 1.15, fill: "none", stroke: col, "stroke-width": sw, "pointer-events": "none" }, svg);
+          }
+          if (hp.label) addDimLabel(svg, hp.x, hp.y - 13 * inv, hp.label, inv, col, 8.8);
+        } else {
+          el("circle", { cx: hp.x, cy: hp.y, r: 2.2 * inv, fill: "#f59e0b" }, svg);
+        }
+      }
+    }
+  }
+
+  function renderMeasurementsList() {
+    const cnt = $("measureCount");
+    const list = $("measureList");
+    if (cnt) cnt.textContent = String(state.measure.items.length);
+    if (!list) return;
+    if (state.measure.items.length === 0) {
+      list.innerHTML = `<div class="el2d-hint" style="text-align:center;padding:12px 6px;border:1px dashed var(--border);border-radius:7px;">Aún no hay mediciones. Usa Dist., Ángulo o Radio arriba.</div>`;
+      return;
+    }
+    list.innerHTML = state.measure.items
+      .slice()
+      .reverse()
+      .map((m) => {
+        const vTag = m.view === "front" ? "Frontal" : "Lateral";
+        const tTag = m.type === "distance" ? "Dist." : m.type === "angle" ? "Ángulo" : "Radio";
+        return `
+          <div class="measure-item">
+            <div class="measure-item-main">
+              <div class="measure-item-title mono">${m.label}</div>
+              <div class="measure-item-sub">${vTag} · ${tTag} · ${m.sub}</div>
+            </div>
+            <button class="iso-mini-btn" data-del-measure="${m.id}" title="Eliminar medición">✕</button>
+          </div>`;
+      })
+      .join("");
+    list.querySelectorAll("[data-del-measure]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = Number(btn.dataset.delMeasure);
+        state.measure.items = state.measure.items.filter((x) => x.id !== id);
+        renderMeasurementsList();
+        renderViews();
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Unified Visibility & Selection Across ALL Views (2D Frontal + Lateral + 3D Iso)
+  // ------------------------------------------------------------------
+  const PART_2D_TO_3D = {
+    housing: "housing",
+    pins: "pins",
+    disc1: "disc1",
+    disc2: "disc2",
+    cam: "eccentric",
+    bearing: "bearings",
+    shafts: "inputShaft",
+    outputPins: "outputPins",
+    carrier: "outputCarrier",
+  };
+  const PART_3D_TO_2D = Object.fromEntries(Object.entries(PART_2D_TO_3D).map(([k2, k3]) => [k3, k2]));
+
+  function sync3DVisibility() {
+    const v = state.iso3d;
+    if (!v || !v.parts) return;
+    Object.entries(PART_2D_TO_3D).forEach(([k2, k3]) => {
+      if (v.parts[k3]) v.parts[k3].visible = isElemVisibleIn(k2, "iso");
+    });
+    v.selectedPart = state.selectedElem ? (PART_2D_TO_3D[state.selectedElem] || null) : null;
+  }
+
+  function openDrawerTab(name) {
+    const main = $("mainArea");
+    main.classList.remove("drawer-collapsed");
+    updateWindowToggleUI();
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+  }
+
+  function updateWindowToggleUI() {
+    const sbCollapsed = $("workspace").classList.contains("sidebar-collapsed");
+    const drCollapsed = $("mainArea").classList.contains("drawer-collapsed");
+    const wb = $("btnWinBrowser");
+    const wd = $("btnWinDrawer");
+    const dt = $("btnToggleDrawer");
+    if (wb) wb.classList.toggle("on", !sbCollapsed);
+    if (wd) wd.classList.toggle("on", !drCollapsed);
+    if (dt) dt.textContent = drCollapsed ? "▴ Mostrar resumen" : "▾ Ocultar";
+  }
+
+  function selectElement2D(key) {
+    state.selectedElem = key;
+    sync3DVisibility();
+    updateSelectionBar();
+    syncModelTreeAndRibbon();
+    renderViews();
+  }
+
+  function hideElementInView(key, viewName) {
+    if (!key) return;
+    const def = getElemDef(key);
+    if (!state.viewVis[viewName]) state.viewVis[viewName] = {};
+    state.viewVis[viewName][key] = false;
+    if (state.selectedElem === key) state.selectedElem = null;
+    sync3DVisibility();
+    syncModelTreeAndRibbon();
+    renderViews();
+    const vLbl = viewName === "front" ? "Frontal" : viewName === "side" ? "Corte A–A" : "3D";
+    showToast(`Oculto en ${vLbl}: ${def ? def.label : key}`);
+  }
+
+  function isolateElementInView(key, viewName) {
+    if (!key) return;
+    const def = getElemDef(key);
+    if (!state.viewVis[viewName]) state.viewVis[viewName] = {};
+    Object.keys(PART_2D_TO_3D).forEach((k) => {
+      state.viewVis[viewName][k] = k === key;
+    });
+    state.selectedElem = key;
+    sync3DVisibility();
+    syncModelTreeAndRibbon();
+    renderViews();
+    const vLbl = viewName === "front" ? "Frontal" : viewName === "side" ? "Corte A–A" : "3D";
+    showToast(`Solo ${def ? def.label : key} en ${vLbl}`);
+  }
+
+  function showAllInView(viewName) {
+    state.viewVis[viewName] = {};
+    sync3DVisibility();
+    syncModelTreeAndRibbon();
+    renderViews();
+    const vLbl = viewName === "front" ? "Frontal" : viewName === "side" ? "Corte A–A" : "3D";
+    showToast(`Todas las piezas visibles en ${vLbl}`);
+  }
+
+  function hideElement2D(key) {
+    if (!key) return;
+    const def = getElemDef(key);
+    state.elemStyles[key].visible = false;
+    if (key in state.layers) state.layers[key] = false;
+    state.viewVis.front[key] = false;
+    state.viewVis.side[key] = false;
+    state.viewVis.iso[key] = false;
+    if (state.selectedElem === key) state.selectedElem = null;
+    sync3DVisibility();
+    updateSelectionBar();
+    syncModelTreeAndRibbon();
+    renderViews();
+    showToast(`Oculto en todas las vistas: ${def ? def.label : key}`);
+  }
+
+  function isolateElementAll(key) {
+    if (!key) return;
+    const def = getElemDef(key);
+    Object.keys(PART_2D_TO_3D).forEach((k) => {
+      const show = k === key;
+      state.elemStyles[k].visible = show;
+      if (k in state.layers) state.layers[k] = show;
+      state.viewVis.front[k] = show;
+      state.viewVis.side[k] = show;
+      state.viewVis.iso[k] = show;
+    });
+    state.selectedElem = key;
+    sync3DVisibility();
+    updateSelectionBar();
+    syncModelTreeAndRibbon();
+    renderViews();
+    showToast(`Mostrando solo: ${def ? def.label : key}`);
+  }
+
+  function showAllElements2D() {
+    ELEMENTS_2D.forEach((def) => {
+      state.elemStyles[def.key].visible = true;
+      if (def.layerSync) state.layers[def.layerSync] = true;
+    });
+    state.viewVis = { front: {}, side: {}, iso: {} };
+    sync3DVisibility();
+    updateSelectionBar();
+    syncModelTreeAndRibbon();
+    renderViews();
+    showToast("Todas las piezas visibles en todas las vistas");
+  }
+
+  function updateSelectionBar() {
+    // Floating selection pill intentionally removed — actions live in right-click CAD menu
+  }
+
+  function togglePartCut3D(key) {
+    const v = state.iso3d;
+    const k3 = PART_2D_TO_3D[key];
+    if (!v || !k3 || !v.parts[k3]) return;
+    v.parts[k3].cut = !v.parts[k3].cut;
+    if (v.parts[k3].cut && v.globalCutType === 0) {
+      v.globalCutType = 1;
+      document.querySelectorAll("[data-cut-type]").forEach((b) => b.classList.toggle("on", Number(b.dataset.cutType) === 1));
+    }
+    syncModelTreeAndRibbon();
+    v.render();
+  }
+
+  function closeCadContextMenu() {
+    const menu = $("cadContextMenu");
+    if (menu) menu.classList.add("hidden");
+  }
+
+  function openCadContextMenu(elemKey, clientX, clientY, sourceView) {
+    const menu = $("cadContextMenu");
+    if (!menu) return;
+    const def = elemKey ? getElemDef(elemKey) : null;
+    const k3 = elemKey ? PART_2D_TO_3D[elemKey] : null;
+    const part3d = k3 && state.iso3d && state.iso3d.parts ? state.iso3d.parts[k3] : null;
+
+    const rows = [];
+    const vLabel = sourceView === "front" ? "Vista Frontal" : sourceView === "side" ? "Corte Lateral A–A" : "Vista 3D";
+    if (elemKey && def) {
+      const dotCol = def.strokeVar ? `var(${def.strokeVar})` : def.defaultColor;
+      rows.push(`<div class="cad-ctx-head"><span class="dot" style="background:${dotCol}"></span>${def.label}</div>`);
+      rows.push(`<button class="cad-ctx-item" data-ctx="hide_view"><span>Ocultar en esta vista</span><span class="ctx-k">${vLabel}</span></button>`);
+      rows.push(`<button class="cad-ctx-item" data-ctx="hide_all"><span>Ocultar en todas las vistas</span></button>`);
+      rows.push(`<div class="cad-ctx-sep"></div>`);
+      rows.push(`<button class="cad-ctx-item" data-ctx="isolate_view"><span>Aislar en esta vista</span><span class="ctx-k">${vLabel}</span></button>`);
+      rows.push(`<button class="cad-ctx-item" data-ctx="isolate_all"><span>Aislar en todas las vistas</span></button>`);
+      if (part3d) {
+        rows.push(`<div class="cad-ctx-sep"></div>`);
+        rows.push(`<button class="cad-ctx-item" data-ctx="cut3d"><span>${part3d.cut ? "Quitar corte 3D" : "Aplicar corte 3D"}</span><span class="ctx-k">✂</span></button>`);
+      }
+      rows.push(`<div class="cad-ctx-sep"></div>`);
+    } else {
+      rows.push(`<div class="cad-ctx-head">${vLabel}</div>`);
+    }
+
+    rows.push(`<button class="cad-ctx-item" data-ctx="showall_view"><span>Mostrar todas (${vLabel})</span></button>`);
+    rows.push(`<button class="cad-ctx-item" data-ctx="showall"><span>Mostrar todas (todas las vistas)</span></button>`);
+    if (state.iso3d) {
+      rows.push(`<button class="cad-ctx-item" data-ctx="cut_housing"><span>Corte 3D: Solo carcasa</span></button>`);
+    }
+    rows.push(`<div class="cad-ctx-sep"></div>`);
+    rows.push(`<button class="cad-ctx-item" data-ctx="fit"><span>Ajustar vista</span><span class="ctx-k">F</span></button>`);
+    if (state.measure.items.length > 0) {
+      rows.push(`<button class="cad-ctx-item danger" data-ctx="clear_meas"><span>Limpiar mediciones</span></button>`);
+    }
+    rows.push(`<button class="cad-ctx-item" data-ctx="cancel"><span>Cancelar</span><span class="ctx-k">Esc</span></button>`);
+
+    menu.innerHTML = rows.join("");
+    menu.classList.remove("hidden");
+
+    // Clamp menu inside viewport bounds
+    const mw = 248;
+    const mh = menu.offsetHeight || 260;
+    const x = Math.max(8, Math.min(window.innerWidth - mw - 8, clientX));
+    const y = Math.max(8, Math.min(window.innerHeight - mh - 8, clientY));
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+
+    menu.querySelectorAll("[data-ctx]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const act = btn.dataset.ctx;
+        closeCadContextMenu();
+        if (act === "hide_view" && elemKey) hideElementInView(elemKey, sourceView);
+        else if (act === "hide_all" && elemKey) hideElement2D(elemKey);
+        else if (act === "isolate_view" && elemKey) isolateElementInView(elemKey, sourceView);
+        else if (act === "isolate_all" && elemKey) isolateElementAll(elemKey);
+        else if (act === "cut3d" && elemKey) togglePartCut3D(elemKey);
+        else if (act === "showall_view") showAllInView(sourceView);
+        else if (act === "showall") showAllElements2D();
+        else if (act === "cut_housing" && state.iso3d) {
+          Object.entries(state.iso3d.parts).forEach(([k, p]) => { p.cut = k === "housing" || k === "bearings"; });
+          if (state.iso3d.globalCutType === 0) {
+            state.iso3d.globalCutType = 1;
+            document.querySelectorAll("[data-cut-type]").forEach((b) => b.classList.toggle("on", Number(b.dataset.cutType) === 1));
+          }
+          syncModelTreeAndRibbon();
+          state.iso3d.render();
+        } else if (act === "fit") {
+          if (sourceView === "front" || sourceView === "side") fitView(sourceView);
+          else if (state.iso3d) state.iso3d.resetView("iso");
+        } else if (act === "clear_meas") {
+          clearMeasures();
+        }
+      });
+    });
+  }
+
+  function buildModelTree() {
+    const host = $("modelTreeList");
+    if (!host) return;
+    host.innerHTML = "";
+    ELEMENTS_2D.filter((def) => def.key in PART_2D_TO_3D || def.key === "outputHoles").forEach((def) => {
+      const k3 = PART_2D_TO_3D[def.key];
+      const row = document.createElement("div");
+      row.className = "model-tree-row";
+      row.style.gridTemplateColumns = k3 ? "10px 1fr auto auto" : "10px 1fr auto";
+      row.dataset.modelKey = def.key;
+
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = def.strokeVar ? `var(${def.strokeVar})` : def.defaultColor;
+
+      const name = document.createElement("span");
+      name.className = "model-tree-name";
+      name.textContent = def.label;
+
+      const visBtn = document.createElement("button");
+      visBtn.type = "button";
+      visBtn.className = "iso-mini-btn";
+      visBtn.title = `Mostrar/ocultar ${def.label} en todas las vistas`;
+      visBtn.textContent = "👁";
+      visBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const st = state.elemStyles[def.key];
+        st.visible = !st.visible;
+        if (def.layerSync) state.layers[def.layerSync] = st.visible;
+        if (!st.visible && state.selectedElem === def.key) state.selectedElem = null;
+        sync3DVisibility();
+        updateSelectionBar();
+        syncModelTreeAndRibbon();
+        renderViews();
+      });
+
+      row.addEventListener("click", () => selectElement2D(def.key));
+      row.append(dot, name, visBtn);
+      if (k3) {
+        const cutBtn = document.createElement("button");
+        cutBtn.type = "button";
+        cutBtn.className = "iso-mini-btn cut-btn";
+        cutBtn.title = `Aplicar/quitar corte 3D a ${def.label}`;
+        cutBtn.textContent = "✂";
+        cutBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          togglePartCut3D(def.key);
+        });
+        row.appendChild(cutBtn);
+      }
+      host.appendChild(row);
+    });
+    syncModelTreeAndRibbon();
+    renderMeasurementsList();
+  }
+
+  function syncModelTreeAndRibbon() {
+    document.querySelectorAll("[data-layer]").forEach((btn) => {
+      const k = btn.dataset.layer;
+      btn.classList.toggle("on", isElemVisible(k));
+    });
+    document.querySelectorAll(".model-tree-row").forEach((row) => {
+      const k = row.dataset.modelKey;
+      const vis = isElemVisible(k);
+      row.classList.toggle("off", !vis);
+      row.classList.toggle("selected", state.selectedElem === k);
+      const btns = row.querySelectorAll(".iso-mini-btn");
+      if (btns[0]) btns[0].classList.toggle("on", vis);
+      const k3 = PART_2D_TO_3D[k];
+      if (btns[1] && k3 && state.iso3d && state.iso3d.parts && state.iso3d.parts[k3]) {
+        btns[1].classList.toggle("cut-on", !!state.iso3d.parts[k3].cut);
+      }
+    });
   }
 
   // ------------------------------------------------------------------
@@ -764,7 +1806,7 @@
     const fs = fontSizePx * inv;
     const w = Math.max(text.length * fs * 0.64 + 6 * inv, 20 * inv);
     const h = fs * 1.38;
-    const g = el("g", {}, parent);
+    const g = el("g", { "pointer-events": "none" }, parent);
     el("rect", { x: x - w * 0.5, y: y - h * 0.5, width: w, height: h, rx: 2.5 * inv, fill: "var(--cad-dim-bg)" }, g);
     const t = el("text", { x, y: y + fs * 0.34, "text-anchor": "middle", fill: color, "font-size": fs, class: "svg-dim-text" }, g);
     t.textContent = text;
@@ -773,18 +1815,18 @@
   function drawLinearDimH(parent, x1, x2, yObj, yDim, text, inv, labelX = null) {
     const ext = 3.5 * inv;
     const dir = yDim >= yObj ? 1 : -1;
-    el("line", { x1, y1: yObj, x2: x1, y2: yDim + dir * ext, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv }, parent);
-    el("line", { x1: x2, y1: yObj, x2: x2, y2: yDim + dir * ext, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv }, parent);
-    el("line", { x1, y1: yDim, x2: x2, y2: yDim, stroke: "var(--cad-dim)", "stroke-width": 1.0 * inv, "marker-start": "url(#dimArrow)", "marker-end": "url(#dimArrow)" }, parent);
+    el("line", { x1, y1: yObj, x2: x1, y2: yDim + dir * ext, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv, "pointer-events": "none" }, parent);
+    el("line", { x1: x2, y1: yObj, x2: x2, y2: yDim + dir * ext, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv, "pointer-events": "none" }, parent);
+    el("line", { x1, y1: yDim, x2: x2, y2: yDim, stroke: "var(--cad-dim)", "stroke-width": 1.0 * inv, "marker-start": "url(#dimArrow)", "marker-end": "url(#dimArrow)", "pointer-events": "none" }, parent);
     addDimLabel(parent, labelX !== null ? labelX : (x1 + x2) * 0.5, yDim, text, inv);
   }
 
   function drawLinearDimV(parent, y1, y2, xObj, xDim, text, inv, labelY = null) {
     const ext = 3.5 * inv;
     const dir = xDim >= xObj ? 1 : -1;
-    el("line", { x1: xObj, y1, x2: xDim + dir * ext, y2: y1, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv }, parent);
-    el("line", { x1: xObj, y1: y2, x2: xDim + dir * ext, y2, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv }, parent);
-    el("line", { x1: xDim, y1, x2: xDim, y2, stroke: "var(--cad-dim)", "stroke-width": 1.0 * inv, "marker-start": "url(#dimArrow)", "marker-end": "url(#dimArrow)" }, parent);
+    el("line", { x1: xObj, y1, x2: xDim + dir * ext, y2: y1, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv, "pointer-events": "none" }, parent);
+    el("line", { x1: xObj, y1: y2, x2: xDim + dir * ext, y2, stroke: "var(--cad-dim-muted)", "stroke-width": 0.9 * inv, "pointer-events": "none" }, parent);
+    el("line", { x1: xDim, y1, x2: xDim, y2, stroke: "var(--cad-dim)", "stroke-width": 1.0 * inv, "marker-start": "url(#dimArrow)", "marker-end": "url(#dimArrow)", "pointer-events": "none" }, parent);
     addDimLabel(parent, xDim, labelY !== null ? labelY : (y1 + y2) * 0.5, text, inv);
   }
 
@@ -792,17 +1834,18 @@
     const fs = fontSizePx * inv;
     const shoulder = 10 * inv;
     const sx = alignRight ? tx - shoulder : tx + shoulder;
-    el("circle", { cx: ax, cy: ay, r: 1.7 * inv, fill: color }, parent);
+    el("circle", { cx: ax, cy: ay, r: 1.7 * inv, fill: color, "pointer-events": "none" }, parent);
     el("polyline", {
       points: `${ax},${ay} ${tx},${ty} ${sx},${ty}`,
       fill: "none",
       stroke: color,
       "stroke-width": 0.85 * inv,
+      "pointer-events": "none",
     }, parent);
     const w = Math.max(text.length * fs * 0.62 + 6 * inv, 22 * inv);
     const h = fs * 1.40;
     const bx = alignRight ? sx - w - 1.5 * inv : sx + 1.5 * inv;
-    const g = el("g", {}, parent);
+    const g = el("g", { "pointer-events": "none" }, parent);
     el("rect", { x: bx, y: ty - h * 0.5, width: w, height: h, rx: 2.2 * inv, fill: "var(--cad-dim-bg)", stroke: color, "stroke-opacity": 0.35, "stroke-width": 0.6 * inv }, g);
     const t = el("text", { x: bx + w * 0.5, y: ty + fs * 0.34, "text-anchor": "middle", fill: color, "font-size": fs, class: "svg-dim-text" }, g);
     t.textContent = text;
@@ -836,6 +1879,8 @@
     // Background grid
     el("rect", { x: vb.x, y: vb.y, width: vb.w, height: vb.h, fill: "url(#cadGrid)" }, svg);
 
+    const isVis = (k) => isElemVisibleIn(k, "front");
+
     const isHousingOut = d.output_mode === "housing";
     const theta = (state.angleDeg * Math.PI) / 180;
     // Arreglo "shaft": carcasa fija (0), disco 1 gira -theta/N, disco 2 -(theta+pi)/N, salida -theta/N
@@ -851,54 +1896,43 @@
     const ey = -e * Math.sin(theta); // SVG Y inverted
 
     // Layer: Housing ring (with rotating reference mark when housing is the output!)
-    if (state.layers.housing) {
+    if (isVis("housing")) {
       const hOuter = d.housing_outer_radius_mm;
       const hInner = d.housing_inner_radius_mm;
       const ringD = `M ${-hOuter} 0 A ${hOuter} ${hOuter} 0 1 0 ${hOuter} 0 A ${hOuter} ${hOuter} 0 1 0 ${-hOuter} 0 Z M ${-hInner} 0 A ${hInner} ${hInner} 0 1 1 ${hInner} 0 A ${hInner} ${hInner} 0 1 1 ${-hInner} 0 Z`;
-      el("path", { d: ringD, fill: "var(--cad-housing-fill)", "fill-rule": "evenodd", stroke: "var(--cad-housing-stroke)", "stroke-width": 1.5 * inv }, svg);
+      el("path", applyElemStrokeAttrs({ d: ringD, fill: elemFill("housing"), "fill-rule": "evenodd" }, "housing", 1.5, inv), svg);
       if (isHousingOut) {
         const mx = (hOuter - 1.5) * Math.cos(ringAng);
         const my = -(hOuter - 1.5) * Math.sin(ringAng);
-        el("circle", { cx: mx, cy: my, r: 2.6 * inv, fill: "var(--cad-pin-stroke)", stroke: "var(--bg-canvas)", "stroke-width": 0.9 * inv }, svg);
+        el("circle", { cx: mx, cy: my, r: 2.6 * inv, fill: elemStroke("pins"), stroke: "var(--bg-canvas)", "stroke-width": 0.9 * inv }, svg);
       }
     }
 
     // Centerlines & pitch circle
-    if (state.layers.axes) {
+    if (isElemVisible("axes")) {
       const ext = d.housing_outer_radius_mm + 9;
-      const dash = `${8 * inv} ${3 * inv} ${1.5 * inv} ${3 * inv}`;
-      el("line", { x1: -ext, y1: 0, x2: ext, y2: 0, stroke: "var(--cad-centerline)", "stroke-width": 0.95 * inv, "stroke-dasharray": dash }, svg);
-      el("line", { x1: 0, y1: -ext, x2: 0, y2: ext, stroke: "var(--cad-centerline)", "stroke-width": 0.95 * inv, "stroke-dasharray": dash }, svg);
-      el("circle", { cx: 0, cy: 0, r: d.pitch_radius_Rp_mm, fill: "none", stroke: "var(--cad-pitch)", "stroke-width": 0.95 * inv, "stroke-dasharray": dash }, svg);
+      const dash = elemDash("axes", inv, `${8 * inv} ${3 * inv} ${1.5 * inv} ${3 * inv}`);
+      const axSt = getElemStyle("axes");
+      el("line", { x1: -ext, y1: 0, x2: ext, y2: 0, stroke: elemStroke("axes"), "stroke-width": elemWidth("axes", 0.95, inv), "stroke-opacity": axSt.opacity, "stroke-dasharray": dash }, svg);
+      el("line", { x1: 0, y1: -ext, x2: 0, y2: ext, stroke: elemStroke("axes"), "stroke-width": elemWidth("axes", 0.95, inv), "stroke-opacity": axSt.opacity, "stroke-dasharray": dash }, svg);
+      el("circle", { cx: 0, cy: 0, r: d.pitch_radius_Rp_mm, fill: "none", stroke: axSt.customColor ? axSt.color : "var(--cad-pitch)", "stroke-width": elemWidth("axes", 0.95, inv), "stroke-opacity": axSt.opacity, "stroke-dasharray": dash }, svg);
     }
 
     // Stage >= 2: Disc 2 (180° out of phase)
     const pStr = profilePathD(state.profile);
-    if (state.stage >= 2 && d.disc_count === 2 && state.layers.disc2) {
-      // Exact kinematics for Disc 2 shifted by (-ex, -ey):
-      // For any N, rotating by (pi - (theta + pi)/N) or exact phase keeps tangency with all Z pins.
-      // Disc 2 center is at (-e cos θ, -e sin θ). Using exact local angle phi2 = (Math.PI - theta) / d.lobes_N ?
-      // Wait: check in math: at θ=0, center is (-e, 0). Rotating disc1 by π gives valley at (-Rp+e+Rr) -> shifted (-e) = (-Rp+Rr).
-      // That's exact when Z is even; when Z is odd, phase = π + π/Z? We use exact formula from verification:
-      // phi2_math = -(theta + pi)/N + pi (equivalent to shifting t -> t + pi/N when N is even).
-      // Specifically: disc2_rot_math = Math.PI - (theta + Math.PI) / d.lobes_N + Math.PI / d.lobes_N -> Math.PI - theta/N for even Z,
-      // and generally rotating disc1 profile by (theta_2 = theta + pi) -> local rotation = -theta_2 / N = -(theta + pi)/N,
-      // WAIT: at t=0, disc valley is at angle 0. Moving eccentric to theta_2=pi requires the valley pointing at pi!
-      // Valley points at pi if disc rotation = pi - pi/N? No: valley rotates by phi, so valley points at theta_2 when phi = (N*theta_2)/N...
-      // In fact, an N-lobed disc rotated by phi has valleys at phi + 2*pi*m/N. Setting valley at pi = phi + 2*pi*m/N gives phi = pi - 2*pi*m/N.
-      // For exact tangency with stationary pins at 2*pi*k/Z when eccentric is at theta + pi:
-      //   phi2 = -(theta + pi) / N + pi * 0 (wait, checked directly with Python!).
-      // We verify the exact angle in Python after writing this file.
+    const showDisc1 = state.stage >= 2 && isVis("disc1");
+    const showDisc2 = state.stage >= 2 && d.disc_count === 2 && isVis("disc2");
+    const showOutHoles = state.stage >= 3 && isVis("outputHoles");
+    if (showDisc2) {
       const disc2DegSvg = (-disc2Phi * 180) / Math.PI;
       const g2 = el("g", { transform: `translate(${-ex}, ${-ey}) rotate(${disc2DegSvg})` }, svg);
-      el("path", {
+      el("path", applyElemStrokeAttrs({
         d: pStr,
-        fill: "var(--cad-disc2-fill)",
-        stroke: "var(--cad-disc2-stroke)",
-        "stroke-width": 1.3 * inv,
-        "stroke-dasharray": `${4.5 * inv} ${2.5 * inv}`,
-      }, g2);
-      if (state.stage >= 3) {
+        fill: elemFill("disc2"),
+      }, "disc2", 1.3, inv, null, `${4.5 * inv} ${2.5 * inv}`), g2);
+      if (showOutHoles) {
+        const holeSt = getElemStyle("outputHoles");
+        const holeDash = elemDash("outputHoles", inv, `${3 * inv} ${2 * inv}`);
         for (let m = 0; m < d.output_pin_count; m++) {
           // Desfase +pi/N para alinear los barrenos del Disco 2 con los mismos pines de salida del Disco 1
           const ang = (2 * Math.PI * m) / d.output_pin_count + Math.PI / d.lobes_N;
@@ -907,22 +1941,23 @@
             cy: -d.output_pitch_radius_mm * Math.sin(ang),
             r: d.output_hole_diameter_mm * 0.5,
             fill: "none",
-            stroke: "var(--cad-disc2-stroke)",
-            "stroke-width": 0.9 * inv,
-            "stroke-dasharray": `${3 * inv} ${2 * inv}`,
+            stroke: holeSt.customColor ? holeSt.color : elemStroke("disc2"),
+            "stroke-width": elemWidth("outputHoles", 0.9, inv),
+            "stroke-opacity": holeSt.opacity,
+            "stroke-dasharray": holeDash,
           }, g2);
         }
       }
     }
 
     // Stage >= 2: Disc 1 (with cutouts for bearing & output holes using evenodd fill!)
-    if (state.stage >= 2) {
+    if (showDisc1) {
       let disc1D = pStr;
-      if (state.stage >= 4) {
+      if (state.stage >= 4 && isVis("bearing")) {
         const rb = d.eccentric_bearing_od_mm * 0.5;
         disc1D += ` M ${-rb} 0 A ${rb} ${rb} 0 1 1 ${rb} 0 A ${rb} ${rb} 0 1 1 ${-rb} 0 Z`;
       }
-      if (state.stage >= 3) {
+      if (showOutHoles) {
         const rh = d.output_hole_diameter_mm * 0.5;
         for (let m = 0; m < d.output_pin_count; m++) {
           const ang = (2 * Math.PI * m) / d.output_pin_count;
@@ -933,70 +1968,84 @@
       }
 
       const g1 = el("g", { transform: `translate(${ex}, ${ey}) rotate(${phiDeg})` }, svg);
-      el("path", {
+      el("path", applyElemStrokeAttrs({
         d: disc1D,
-        fill: "var(--cad-disc1-fill)",
+        fill: elemFill("disc1"),
         "fill-rule": "evenodd",
-        stroke: "var(--cad-disc1-stroke)",
-        "stroke-width": 1.65 * inv,
-      }, g1);
+      }, "disc1", 1.65, inv), g1);
 
-      if (state.layers.axes && state.stage >= 3) {
+      if (showOutHoles && getElemStyle("outputHoles").customColor) {
+        const rh = d.output_hole_diameter_mm * 0.5;
+        for (let m = 0; m < d.output_pin_count; m++) {
+          const ang = (2 * Math.PI * m) / d.output_pin_count;
+          const cx = d.output_pitch_radius_mm * Math.cos(ang);
+          const cy = -d.output_pitch_radius_mm * Math.sin(ang);
+          el("circle", applyElemStrokeAttrs({ cx, cy, r: rh, fill: "none" }, "outputHoles", 1.15, inv), g1);
+        }
+      }
+
+      if (isElemVisible("axes") && state.stage >= 3) {
         el("circle", {
           cx: 0,
           cy: 0,
           r: d.output_pitch_radius_mm,
           fill: "none",
-          stroke: "var(--cad-out-stroke)",
-          "stroke-opacity": 0.45,
-          "stroke-width": 0.85 * inv,
-          "stroke-dasharray": `${4 * inv} ${3 * inv}`,
+          stroke: elemStroke("outputPins"),
+          "stroke-opacity": 0.45 * getElemStyle("axes").opacity,
+          "stroke-width": elemWidth("axes", 0.85, inv),
+          "stroke-dasharray": elemDash("axes", inv, `${4 * inv} ${3 * inv}`),
         }, g1);
       }
 
       // Eccentric bearing outer/inner rings (rigid ring concentric with Disc 1)
-      if (state.stage >= 4) {
+      if (state.stage >= 4 && isVis("bearing")) {
         const rb = d.eccentric_bearing_od_mm * 0.5;
         const rCam = d.eccentric_bearing_id_mm * 0.5;
         const brgRingD = `M ${-rb} 0 A ${rb} ${rb} 0 1 0 ${rb} 0 A ${rb} ${rb} 0 1 0 ${-rb} 0 Z M ${-rCam} 0 A ${rCam} ${rCam} 0 1 1 ${rCam} 0 A ${rCam} ${rCam} 0 1 1 ${-rCam} 0 Z`;
-        el("path", { d: brgRingD, fill: "var(--cad-bearing-fill)", "fill-rule": "evenodd", stroke: "var(--cad-bearing-stroke)", "stroke-width": 1.2 * inv }, g1);
+        el("path", applyElemStrokeAttrs({ d: brgRingD, fill: elemFill("bearing"), "fill-rule": "evenodd" }, "bearing", 1.2, inv), g1);
       }
     }
 
+    // Visual 2e center-to-center eccentric phase indicator (Disc 1 <-> Disc 2)
+    if (showDisc1 && showDisc2 && isElemVisible("axes")) {
+      el("line", { x1: -ex, y1: -ey, x2: ex, y2: ey, stroke: elemStroke("disc2"), "stroke-width": 1.1 * inv, "stroke-dasharray": `${3 * inv} ${2 * inv}`, "stroke-opacity": 0.8 }, svg);
+      el("circle", { cx: -ex, cy: -ey, r: 1.9 * inv, fill: elemStroke("disc2") }, svg);
+      el("circle", { cx: ex, cy: ey, r: 1.9 * inv, fill: elemStroke("disc1") }, svg);
+    }
+
     // Crown roller pins (Stage >= 1; rotate with housing when output_mode === "housing")
-    for (let k = 0; k < d.pins_Z; k++) {
-      const ang = (2 * Math.PI * k) / d.pins_Z + ringAng;
-      const px = d.pitch_radius_Rp_mm * Math.cos(ang);
-      const py = -d.pitch_radius_Rp_mm * Math.sin(ang);
-      el("circle", {
-        cx: px,
-        cy: py,
-        r: d.pin_radius_Rr_mm,
-        fill: "var(--cad-pin-fill)",
-        stroke: "var(--cad-pin-stroke)",
-        "stroke-width": 1.35 * inv,
-      }, svg);
-      if (state.layers.axes) {
-        const cr = Math.min(d.pin_radius_Rr_mm * 0.55, 2.5);
-        el("line", { x1: px - cr, y1: py, x2: px + cr, y2: py, stroke: "var(--cad-pin-stroke)", "stroke-width": 0.6 * inv }, svg);
-        el("line", { x1: px, y1: py - cr, x2: px, y2: py + cr, stroke: "var(--cad-pin-stroke)", "stroke-width": 0.6 * inv }, svg);
+    if (isVis("pins")) {
+      const pinSt = getElemStyle("pins");
+      for (let k = 0; k < d.pins_Z; k++) {
+        const ang = (2 * Math.PI * k) / d.pins_Z + ringAng;
+        const px = d.pitch_radius_Rp_mm * Math.cos(ang);
+        const py = -d.pitch_radius_Rp_mm * Math.sin(ang);
+        el("circle", applyElemStrokeAttrs({
+          cx: px,
+          cy: py,
+          r: d.pin_radius_Rr_mm,
+          fill: elemFill("pins"),
+        }, "pins", 1.35, inv), svg);
+        if (isElemVisible("axes")) {
+          const cr = Math.min(d.pin_radius_Rr_mm * 0.55, 2.5);
+          el("line", { x1: px - cr, y1: py, x2: px + cr, y2: py, stroke: elemStroke("pins"), "stroke-width": 0.6 * inv, "stroke-opacity": pinSt.opacity }, svg);
+          el("line", { x1: px, y1: py - cr, x2: px, y2: py + cr, stroke: elemStroke("pins"), "stroke-width": 0.6 * inv, "stroke-opacity": pinSt.opacity }, svg);
+        }
       }
     }
 
     // Output carrier pins (Stage >= 3)
-    if (state.stage >= 3) {
+    if (state.stage >= 3 && isVis("outputPins")) {
       for (let m = 0; m < d.output_pin_count; m++) {
         const ang = (2 * Math.PI * m) / d.output_pin_count + phiOut;
         const px = d.output_pitch_radius_mm * Math.cos(ang);
         const py = -d.output_pitch_radius_mm * Math.sin(ang);
-        el("circle", {
+        el("circle", applyElemStrokeAttrs({
           cx: px,
           cy: py,
           r: d.output_pin_diameter_mm * 0.5,
-          fill: "var(--cad-out-fill)",
-          stroke: "var(--cad-out-stroke)",
-          "stroke-width": 1.25 * inv,
-        }, svg);
+          fill: elemFill("outputPins"),
+        }, "outputPins", 1.25, inv), svg);
       }
     }
 
@@ -1004,22 +2053,29 @@
     if (state.stage >= 4) {
       const rSh = d.input_shaft_diameter_mm * 0.5;
       const rCam = d.eccentric_bearing_id_mm * 0.5;
-      // Leva excéntrica real: círculo exterior en (ex, ey) menos agujero del eje en (0, 0)
-      const camD = `M ${ex - rCam} ${ey} A ${rCam} ${rCam} 0 1 0 ${ex + rCam} ${ey} A ${rCam} ${rCam} 0 1 0 ${ex - rCam} ${ey} Z M ${-rSh} 0 A ${rSh} ${rSh} 0 1 1 ${rSh} 0 A ${rSh} ${rSh} 0 1 1 ${-rSh} 0 Z`;
-      el("path", { d: camD, fill: "rgba(234, 179, 8, 0.28)", "fill-rule": "evenodd", stroke: "#eab308", "stroke-width": 1.3 * inv }, svg);
-      el("circle", { cx: 0, cy: 0, r: rSh, fill: "var(--cad-shaft-fill)", stroke: "var(--cad-shaft-stroke)", "stroke-width": 1.35 * inv }, svg);
-      // Eccentricity vector from housing center to disc 1 center
-      el("line", { x1: 0, y1: 0, x2: ex, y2: ey, stroke: "var(--cad-bearing-stroke)", "stroke-width": 1.5 * inv }, svg);
-      el("circle", { cx: ex, cy: ey, r: 2.0 * inv, fill: "var(--cad-bearing-stroke)" }, svg);
-      // Keyway tick on shaft rotating with theta
-      el("line", {
-        x1: rSh * 0.5 * Math.cos(theta),
-        y1: -rSh * 0.5 * Math.sin(theta),
-        x2: rSh * Math.cos(theta),
-        y2: -rSh * Math.sin(theta),
-        stroke: "var(--cad-shaft-stroke)",
-        "stroke-width": 1.6 * inv,
-      }, svg);
+      if (isVis("cam")) {
+        // Leva excéntrica real: círculo exterior en (ex, ey) menos agujero del eje en (0, 0)
+        const camD = `M ${ex - rCam} ${ey} A ${rCam} ${rCam} 0 1 0 ${ex + rCam} ${ey} A ${rCam} ${rCam} 0 1 0 ${ex - rCam} ${ey} Z M ${-rSh} 0 A ${rSh} ${rSh} 0 1 1 ${rSh} 0 A ${rSh} ${rSh} 0 1 1 ${-rSh} 0 Z`;
+        el("path", applyElemStrokeAttrs({ d: camD, fill: elemFill("cam", "rgba(234, 179, 8, 0.28)", 0.28), "fill-rule": "evenodd" }, "cam", 1.3, inv, "#eab308"), svg);
+      }
+      if (isVis("shafts")) {
+        el("circle", applyElemStrokeAttrs({ cx: 0, cy: 0, r: rSh, fill: elemFill("shafts") }, "shafts", 1.35, inv), svg);
+        // Keyway tick on shaft rotating with theta
+        el("line", {
+          x1: rSh * 0.5 * Math.cos(theta),
+          y1: -rSh * 0.5 * Math.sin(theta),
+          x2: rSh * Math.cos(theta),
+          y2: -rSh * Math.sin(theta),
+          stroke: elemStroke("shafts"),
+          "stroke-width": elemWidth("shafts", 1.6, inv),
+          "stroke-opacity": getElemStyle("shafts").opacity,
+        }, svg);
+      }
+      if (isElemVisible("axes") || isElemVisible("cam")) {
+        // Eccentricity vector from housing center to disc 1 center
+        el("line", { x1: 0, y1: 0, x2: ex, y2: ey, stroke: elemStroke("bearing"), "stroke-width": 1.5 * inv }, svg);
+        el("circle", { cx: ex, cy: ey, r: 2.0 * inv, fill: elemStroke("bearing") }, svg);
+      }
     }
 
     // Section plane indicator A-A
@@ -1192,7 +2248,51 @@
       } else if (state.stage >= 2) {
         addDimLabel(svg, 0, hOuter * 0.22 + 12 * inv, `e = ${fmt(d.eccentricity_e_mm, 3)} mm`, inv, "var(--cad-bearing-stroke)", 9.5);
       }
+
+      // Angular dimension: lobe-to-lobe phase offset between Disc 1 and Disc 2 (180°/N)
+      if (state.stage >= 2 && d.disc_count === 2 && isVis("disc1") && isVis("disc2")) {
+        const mCrest = Math.round((d.lobes_N * 0.5 - 1) * 0.5);
+        const a1 = disc1Phi + ((2 * mCrest + 1) * Math.PI) / d.lobes_N;
+        const a2 = disc2Phi + ((2 * mCrest + 1) * Math.PI) / d.lobes_N;
+        const rLobe = d.disc_lobe_radius_mm;
+        const rArc = Math.min(d.housing_outer_radius_mm - 2, rLobe + 9 * inv + d.pin_radius_Rr_mm * 0.6);
+        const d1x = ex + rLobe * Math.cos(a1);
+        const d1y = ey - rLobe * Math.sin(a1);
+        const d2x = -ex + rLobe * Math.cos(a2);
+        const d2y = -ey - rLobe * Math.sin(a2);
+        const r1x = rArc * Math.cos(a1), r1y = -rArc * Math.sin(a1);
+        const r2x = rArc * Math.cos(a2), r2y = -rArc * Math.sin(a2);
+
+        const gPh = el("g", { "pointer-events": "none" }, svg);
+        el("line", { x1: 0, y1: 0, x2: r1x, y2: r1y, stroke: "var(--cad-disc1-stroke)", "stroke-width": 0.9 * inv, "stroke-dasharray": `${3 * inv} ${2 * inv}` }, gPh);
+        el("line", { x1: 0, y1: 0, x2: r2x, y2: r2y, stroke: "var(--cad-disc2-stroke)", "stroke-width": 0.9 * inv, "stroke-dasharray": `${3 * inv} ${2 * inv}` }, gPh);
+        el("circle", { cx: d1x, cy: d1y, r: 2.3 * inv, fill: "var(--cad-disc1-stroke)" }, gPh);
+        el("circle", { cx: d2x, cy: d2y, r: 2.3 * inv, fill: "var(--cad-disc2-stroke)" }, gPh);
+        el("path", {
+          d: `M ${r2x} ${r2y} A ${rArc} ${rArc} 0 0 0 ${r1x} ${r1y}`,
+          fill: "none",
+          stroke: "var(--cad-disc2-stroke)",
+          "stroke-width": 1.35 * inv,
+          "marker-start": "url(#dimArrow)",
+          "marker-end": "url(#dimArrow)",
+        }, gPh);
+        const aMid = 0.5 * (a1 + a2);
+        const lblR = rArc + 10 * inv;
+        const phaseDeg = 180 / d.lobes_N;
+        addDimLabel(
+          gPh,
+          lblR * Math.cos(aMid),
+          -lblR * Math.sin(aMid),
+          `Δθ lób. = ${fmt(phaseDeg, 1)}°`,
+          inv,
+          "var(--cad-disc2-stroke)",
+          9.0
+        );
+      }
     }
+
+    // Draw saved measurements & live preview overlay
+    renderMeasurements("front", svg, inv);
 
     $("frontScaleInfo").textContent = `Zoom ${Math.round(state.cam.front.zoom * 100)}%`;
     const outLabel = isHousingOut ? "θ_carc" : "θ_sal";
@@ -1241,109 +2341,135 @@
     const rLobe = Math.max(rVal, d.disc_lobe_radius_mm);
     const carrierT = d.output_carrier_thickness_mm;
     const carrierX0 = stackX0 + d.disc_stack_width_mm + clr;
-    const useHatch = state.layers.hatch;
+    const useHatch = isElemVisible("hatch");
+    const isSideVis = (k) => isElemVisibleIn(k, "side");
 
-    const drawRect = (x, y, w, h, fill, stroke, strokeW = 1.35, hatchId = null) => {
-      el("rect", { x, y, width: w, height: h, fill, stroke, "stroke-width": strokeW * inv }, svg);
-      if (useHatch && hatchId) {
-        el("rect", { x, y, width: w, height: h, fill: `url(#${hatchId})`, stroke: "none" }, svg);
+    const drawRect = (x, y, w, h, fill, stroke, strokeW = 1.35, hatchId = null, elemKey = null) => {
+      const attrs = { x, y, width: w, height: h, fill };
+      if (elemKey) {
+        applyElemStrokeAttrs(attrs, elemKey, strokeW, inv, stroke);
+      } else {
+        attrs.stroke = stroke;
+        attrs["stroke-width"] = strokeW * inv;
+      }
+      el("rect", attrs, svg);
+      if (useHatch && hatchId && attrs.fill !== "none") {
+        el("rect", { x, y, width: w, height: h, fill: `url(#${hatchId})`, stroke: "none", "pointer-events": "none", "fill-opacity": elemKey ? getElemStyle(elemKey).opacity : 1 }, svg);
       }
     };
 
     // Housing section (top + bottom cylinder, rear wall, front flange)
-    if (state.layers.housing) {
-      drawRect(0, -rHOut, wTot, rHOut - rHIn, "var(--cad-housing-fill)", "var(--cad-housing-stroke)", 1.4, "hatchHousing");
-      drawRect(0, rHIn, wTot, rHOut - rHIn, "var(--cad-housing-fill)", "var(--cad-housing-stroke)", 1.4, "hatchHousing");
+    if (isSideVis("housing")) {
+      const hFill = elemFill("housing");
+      const hStr = elemStroke("housing");
+      drawRect(0, -rHOut, wTot, rHOut - rHIn, hFill, hStr, 1.4, "hatchHousing", "housing");
+      drawRect(0, rHIn, wTot, rHOut - rHIn, hFill, hStr, 1.4, "hatchHousing", "housing");
       // Rear wall with bore for input shaft
-      drawRect(0, -rHIn, rearT, rHIn - (rShIn + 0.8), "var(--cad-housing-fill)", "var(--cad-housing-stroke)", 1.3, "hatchHousing");
-      drawRect(0, rShIn + 0.8, rearT, rHIn - (rShIn + 0.8), "var(--cad-housing-fill)", "var(--cad-housing-stroke)", 1.3, "hatchHousing");
+      drawRect(0, -rHIn, rearT, rHIn - (rShIn + 0.8), hFill, hStr, 1.3, "hatchHousing", "housing");
+      drawRect(0, rShIn + 0.8, rearT, rHIn - (rShIn + 0.8), hFill, hStr, 1.3, "hatchHousing", "housing");
       // Front flange with bore for output shaft
       if (state.stage >= 4) {
-        drawRect(flangeX0, -rHIn, flangeT, rHIn - (rShOut + 1.2), "var(--cad-housing-fill)", "var(--cad-housing-stroke)", 1.3, "hatchHousing");
-        drawRect(flangeX0, rShOut + 1.2, flangeT, rHIn - (rShOut + 1.2), "var(--cad-housing-fill)", "var(--cad-housing-stroke)", 1.3, "hatchHousing");
+        drawRect(flangeX0, -rHIn, flangeT, rHIn - (rShOut + 1.2), hFill, hStr, 1.3, "hatchHousing", "housing");
+        drawRect(flangeX0, rShOut + 1.2, flangeT, rHIn - (rShOut + 1.2), hFill, hStr, 1.3, "hatchHousing", "housing");
       }
     }
 
     // Center axis (ISO dash-dot)
     const shInExt = Math.max(12, rShIn * 2.1);
     const shOutExt = Math.max(14, rShOut * 1.9);
-    if (state.layers.axes) {
-      const dash = `${8 * inv} ${3 * inv} ${1.5 * inv} ${3 * inv}`;
-      el("line", { x1: -shInExt - 5, y1: 0, x2: wTot + shOutExt + 5, y2: 0, stroke: "var(--cad-centerline)", "stroke-width": 0.95 * inv, "stroke-dasharray": dash }, svg);
+    if (isElemVisible("axes")) {
+      const dash = elemDash("axes", inv, `${8 * inv} ${3 * inv} ${1.5 * inv} ${3 * inv}`);
+      el("line", { x1: -shInExt - 5, y1: 0, x2: wTot + shOutExt + 5, y2: 0, stroke: elemStroke("axes"), "stroke-width": elemWidth("axes", 0.95, inv), "stroke-opacity": getElemStyle("axes").opacity, "stroke-dasharray": dash, "pointer-events": "none" }, svg);
     }
 
     // Crown roller pins spanning cavity up to carrier clearance (Stage >= 1)
     const pinX0 = rearT;
     const pinLen = Math.max(1, carrierX0 - clr - pinX0);
-    drawRect(pinX0, -(d.pitch_radius_Rp_mm + d.pin_radius_Rr_mm), pinLen, d.pin_diameter_Dr_mm, "var(--cad-pin-fill)", "var(--cad-pin-stroke)", 1.2);
-    drawRect(pinX0, d.pitch_radius_Rp_mm - d.pin_radius_Rr_mm, pinLen, d.pin_diameter_Dr_mm, "var(--cad-pin-fill)", "var(--cad-pin-stroke)", 1.2);
-
-    // Input shaft extending through discs (Stage >= 4)
-    if (state.stage >= 4) {
-      const shaftLen = shInExt + rearT + clr + d.disc_stack_width_mm;
-      drawRect(-shInExt, -rShIn, shaftLen, 2 * rShIn, "var(--cad-shaft-fill)", "var(--cad-shaft-stroke)", 1.35);
-      // Support bearing hint in rear wall
-      el("rect", { x: 1, y: -rShIn - 0.8, width: Math.max(2, rearT - 2), height: rShIn * 2 + 1.6, fill: "none", stroke: "var(--cad-bearing-stroke)", "stroke-width": 0.9 * inv, "stroke-dasharray": `${2.5 * inv} ${2 * inv}` }, svg);
+    if (isSideVis("pins")) {
+      drawRect(pinX0, -(d.pitch_radius_Rp_mm + d.pin_radius_Rr_mm), pinLen, d.pin_diameter_Dr_mm, elemFill("pins"), elemStroke("pins"), 1.2, null, "pins");
+      drawRect(pinX0, d.pitch_radius_Rp_mm - d.pin_radius_Rr_mm, pinLen, d.pin_diameter_Dr_mm, elemFill("pins"), elemStroke("pins"), 1.2, null, "pins");
     }
 
-    // Cycloidal Disc 1 (Stage >= 2)
+    // Input shaft extending through discs (Stage >= 4)
+    if (state.stage >= 4 && isSideVis("shafts")) {
+      const shaftLen = shInExt + rearT + clr + d.disc_stack_width_mm;
+      drawRect(-shInExt, -rShIn, shaftLen, 2 * rShIn, elemFill("shafts"), elemStroke("shafts"), 1.35, null, "shafts");
+      // Support bearing hint in rear wall
+      if (isSideVis("bearing")) {
+        el("rect", { x: 1, y: -rShIn - 0.8, width: Math.max(2, rearT - 2), height: rShIn * 2 + 1.6, fill: "none", stroke: elemStroke("bearing"), "stroke-width": elemWidth("bearing", 0.9, inv), "stroke-dasharray": `${2.5 * inv} ${2 * inv}`, "pointer-events": "none" }, svg);
+      }
+    }
+
+    // Cycloidal Discs (Stage >= 2)
     if (state.stage >= 2) {
-      const drawDiscSection = (x0, offsetY, fill, stroke, hatchId, topIsLobe) => {
+      const drawDiscSection = (x0, offsetY, elemKey, hatchId, topIsLobe) => {
+        const fill = elemFill(elemKey);
+        const stroke = elemStroke(elemKey);
         const rTop = topIsLobe ? rLobe : rVal;
         const rBot = topIsLobe ? rVal : rLobe;
-        // Upper section
-        drawRect(x0, offsetY - rTop, discT, rTop - rBrg, fill, stroke, 1.45, hatchId);
-        // Lower section
-        drawRect(x0, offsetY + rBrg, discT, rBot - rBrg, fill, stroke, 1.45, hatchId);
+        if (isSideVis(elemKey)) {
+          // Upper section
+          drawRect(x0, offsetY - rTop, discT, rTop - rBrg, fill, stroke, 1.45, hatchId, elemKey);
+          // Lower section
+          drawRect(x0, offsetY + rBrg, discT, rBot - rBrg, fill, stroke, 1.45, hatchId, elemKey);
 
-        // Show output hole cut-through slots inside disc section
-        if (state.stage >= 3) {
-          const rh = d.output_hole_diameter_mm * 0.5;
-          const rOut = d.output_pitch_radius_mm;
-          el("rect", { x: x0, y: offsetY - rOut - rh, width: discT, height: 2 * rh, fill: "var(--bg-canvas)", stroke, "stroke-width": 0.85 * inv }, svg);
-          el("rect", { x: x0, y: offsetY + rOut - rh, width: discT, height: 2 * rh, fill: "var(--bg-canvas)", stroke, "stroke-width": 0.85 * inv }, svg);
+          // Show output hole cut-through slots inside disc section
+          if (state.stage >= 3 && isSideVis("outputHoles")) {
+            const rh = d.output_hole_diameter_mm * 0.5;
+            const rOut = d.output_pitch_radius_mm;
+            const hStr = getElemStyle("outputHoles").customColor ? elemStroke("outputHoles") : stroke;
+            el("rect", { x: x0, y: offsetY - rOut - rh, width: discT, height: 2 * rh, fill: "var(--bg-canvas)", stroke: hStr, "stroke-width": elemWidth("outputHoles", 0.85, inv), "data-elem-key": "outputHoles" }, svg);
+            el("rect", { x: x0, y: offsetY + rOut - rh, width: discT, height: 2 * rh, fill: "var(--bg-canvas)", stroke: hStr, "stroke-width": elemWidth("outputHoles", 0.85, inv), "data-elem-key": "outputHoles" }, svg);
+          }
         }
 
-        // Eccentric cam lobe (anchored to FIXED shaft at y=±rShIn, outer edge moves with disc at offsetY±rCam!)
-        // -> Top lobe expands and bottom lobe shrinks cleanly during rotation!
-        if (state.stage >= 4) {
+        // Eccentric cam lobe
+        if (state.stage >= 4 && isSideVis("cam")) {
+          const camFill = elemFill("cam", "rgba(234, 179, 8, 0.30)", 0.30);
+          const camStr = elemStroke("cam", "#eab308");
           const topCamY0 = offsetY - rCam;
           const topCamH = Math.max(0, -rShIn - topCamY0);
           if (topCamH > 0.05) {
-            drawRect(x0, topCamY0, discT, topCamH, "rgba(234, 179, 8, 0.30)", "#eab308", 1.15, "hatchHousing");
+            drawRect(x0, topCamY0, discT, topCamH, camFill, camStr, 1.15, "hatchHousing", "cam");
           }
           const botCamY0 = rShIn;
           const botCamH = Math.max(0, (offsetY + rCam) - botCamY0);
           if (botCamH > 0.05) {
-            drawRect(x0, botCamY0, discT, botCamH, "rgba(234, 179, 8, 0.30)", "#eab308", 1.15, "hatchHousing");
+            drawRect(x0, botCamY0, discT, botCamH, camFill, camStr, 1.15, "hatchHousing", "cam");
           }
+        }
 
-          // Bearing outer/inner rings (rigid constant radial thickness, moves concentrically with disc!)
+        // Bearing outer/inner rings
+        if (state.stage >= 4 && isSideVis("bearing")) {
+          const brgFill = elemFill("bearing");
+          const brgStr = elemStroke("bearing");
           const brgThick = Math.max(0.8, rBrg - rCam);
-          drawRect(x0, offsetY - rBrg, discT, brgThick, "var(--cad-bearing-fill)", "var(--cad-bearing-stroke)", 1.15);
-          drawRect(x0, offsetY + rCam, discT, brgThick, "var(--cad-bearing-fill)", "var(--cad-bearing-stroke)", 1.15);
+          drawRect(x0, offsetY - rBrg, discT, brgThick, brgFill, brgStr, 1.15, null, "bearing");
+          drawRect(x0, offsetY + rCam, discT, brgThick, brgFill, brgStr, 1.15, null, "bearing");
           // Crossed X bearing symbol (classic ISO mechanical drafting!)
-          el("line", { x1: x0, y1: offsetY - rBrg, x2: x0 + discT, y2: offsetY - rCam, stroke: "var(--cad-bearing-stroke)", "stroke-width": 0.8 * inv }, svg);
-          el("line", { x1: x0 + discT, y1: offsetY - rBrg, x2: x0, y2: offsetY - rCam, stroke: "var(--cad-bearing-stroke)", "stroke-width": 0.8 * inv }, svg);
-          el("line", { x1: x0, y1: offsetY + rCam, x2: x0 + discT, y2: offsetY + rBrg, stroke: "var(--cad-bearing-stroke)", "stroke-width": 0.8 * inv }, svg);
-          el("line", { x1: x0 + discT, y1: offsetY + rCam, x2: x0, y2: offsetY + rBrg, stroke: "var(--cad-bearing-stroke)", "stroke-width": 0.8 * inv }, svg);
-          // Local disc centerline
-          if (state.layers.axes) {
-            el("line", { x1: x0 - 2.5, y1: offsetY, x2: x0 + discT + 2.5, y2: offsetY, stroke: stroke, "stroke-width": 0.8 * inv, "stroke-dasharray": `${3 * inv} ${2 * inv}` }, svg);
-          }
+          const bw = elemWidth("bearing", 0.8, inv);
+          el("line", { x1: x0, y1: offsetY - rBrg, x2: x0 + discT, y2: offsetY - rCam, stroke: brgStr, "stroke-width": bw, "pointer-events": "none" }, svg);
+          el("line", { x1: x0 + discT, y1: offsetY - rBrg, x2: x0, y2: offsetY - rCam, stroke: brgStr, "stroke-width": bw, "pointer-events": "none" }, svg);
+          el("line", { x1: x0, y1: offsetY + rCam, x2: x0 + discT, y2: offsetY + rBrg, stroke: brgStr, "stroke-width": bw, "pointer-events": "none" }, svg);
+          el("line", { x1: x0 + discT, y1: offsetY + rCam, x2: x0, y2: offsetY + rBrg, stroke: brgStr, "stroke-width": bw, "pointer-events": "none" }, svg);
+        }
+
+        // Local disc centerline
+        if (state.stage >= 4 && isElemVisible("axes") && isSideVis(elemKey)) {
+          el("line", { x1: x0 - 2.5, y1: offsetY, x2: x0 + discT + 2.5, y2: offsetY, stroke, "stroke-width": 0.8 * inv, "stroke-dasharray": `${3 * inv} ${2 * inv}`, "pointer-events": "none" }, svg);
         }
       };
 
-      drawDiscSection(stackX0, ey1, "var(--cad-disc1-fill)", "var(--cad-disc1-stroke)", "hatchDisc1", Math.sin(theta) < 0);
+      drawDiscSection(stackX0, ey1, "disc1", "hatchDisc1", Math.sin(theta) < 0);
 
       // Disc 2 + spacer ring
-      if (d.disc_count === 2 && state.layers.disc2) {
+      if (d.disc_count === 2) {
         const d2X0 = stackX0 + discT + discSp;
-        if (discSp > 0.2 && state.stage >= 4) {
-          drawRect(stackX0 + discT, -rBrg * 0.9, discSp, rBrg * 0.35, "var(--cad-shaft-fill)", "var(--cad-shaft-stroke)", 0.9);
-          drawRect(stackX0 + discT, rBrg * 0.55, discSp, rBrg * 0.35, "var(--cad-shaft-fill)", "var(--cad-shaft-stroke)", 0.9);
+        if (discSp > 0.2 && state.stage >= 4 && isSideVis("shafts") && isSideVis("disc2")) {
+          drawRect(stackX0 + discT, -rBrg * 0.9, discSp, rBrg * 0.35, elemFill("shafts"), elemStroke("shafts"), 0.9, null, "shafts");
+          drawRect(stackX0 + discT, rBrg * 0.55, discSp, rBrg * 0.35, elemFill("shafts"), elemStroke("shafts"), 0.9, null, "shafts");
         }
-        drawDiscSection(d2X0, ey2, "var(--cad-disc2-fill)", "var(--cad-disc2-stroke)", "hatchDisc2", Math.sin(theta) >= 0);
+        drawDiscSection(d2X0, ey2, "disc2", "hatchDisc2", Math.sin(theta) >= 0);
       }
     }
 
@@ -1356,16 +2482,22 @@
       const pinOutLen = carrierX0 - pinOutX0 + carrierT;
 
       // Output pins passing through disc slots
-      drawRect(pinOutX0, -rOp - rPinOut, pinOutLen, d.output_pin_diameter_mm, "var(--cad-out-fill)", "var(--cad-out-stroke)", 1.25);
-      drawRect(pinOutX0, rOp - rPinOut, pinOutLen, d.output_pin_diameter_mm, "var(--cad-out-fill)", "var(--cad-out-stroke)", 1.25);
+      if (isSideVis("outputPins")) {
+        drawRect(pinOutX0, -rOp - rPinOut, pinOutLen, d.output_pin_diameter_mm, elemFill("outputPins"), elemStroke("outputPins"), 1.25, null, "outputPins");
+        drawRect(pinOutX0, rOp - rPinOut, pinOutLen, d.output_pin_diameter_mm, elemFill("outputPins"), elemStroke("outputPins"), 1.25, null, "outputPins");
+      }
 
       if (state.stage >= 4) {
-        // Carrier plate with exact independent thickness output_carrier_thickness_mm
-        drawRect(carrierX0, -rCarrier, carrierT, rCarrier * 2, "var(--cad-out-fill)", "var(--cad-out-stroke)", 1.35, "hatchCarrier");
-        // Output shaft
-        const outStartX = carrierX0 + carrierT;
-        const outLen = (wTot + shOutExt) - outStartX;
-        drawRect(outStartX, -rShOut, outLen, rShOut * 2, "var(--cad-shaft-fill)", "var(--cad-shaft-stroke)", 1.4);
+        if (isSideVis("carrier")) {
+          // Carrier plate with exact independent thickness output_carrier_thickness_mm
+          drawRect(carrierX0, -rCarrier, carrierT, rCarrier * 2, elemFill("carrier"), elemStroke("carrier"), 1.35, "hatchCarrier", "carrier");
+        }
+        if (isSideVis("shafts")) {
+          // Output shaft
+          const outStartX = carrierX0 + carrierT;
+          const outLen = (wTot + shOutExt) - outStartX;
+          drawRect(outStartX, -rShOut, outLen, rShOut * 2, elemFill("shafts"), elemStroke("shafts"), 1.4, null, "shafts");
+        }
       }
     }
 
@@ -1467,6 +2599,9 @@
       // Crown pitch circle label inside upper cavity
       addDimLabel(svg, wTot * 0.5, -rHIn - 8 * inv, `PCD corona: Ø${fmt(d.pitch_radius_Rp_mm * 2, 1)}`, inv, "var(--cad-pin-stroke)", 8.8);
     }
+
+    // Draw saved measurements & live preview overlay
+    renderMeasurements("side", svg, inv);
 
     $("sideScaleInfo").textContent = `Zoom ${Math.round(state.cam.side.zoom * 100)}%`;
   }
@@ -1619,16 +2754,38 @@
   // Wire Events
   // ------------------------------------------------------------------
   function wireEvents() {
-    $("btnToggleSidebar").addEventListener("click", () => {
+    const toggleSidebar = () => {
       $("workspace").classList.toggle("sidebar-collapsed");
+      updateWindowToggleUI();
       setTimeout(fitAllViews, 190);
+    };
+    const toggleDrawer = () => {
+      $("mainArea").classList.toggle("drawer-collapsed");
+      updateWindowToggleUI();
+      setTimeout(fitAllViews, 40);
+    };
+    $("btnToggleSidebar").addEventListener("click", toggleSidebar);
+    $("btnWinBrowser").addEventListener("click", toggleSidebar);
+    $("btnToggleDrawer").addEventListener("click", toggleDrawer);
+    $("btnWinDrawer").addEventListener("click", toggleDrawer);
+
+    // Inventor-style Ribbon Tabs
+    document.querySelectorAll("[data-ribbon-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.ribbonTab;
+        document.querySelectorAll("[data-ribbon-tab]").forEach((b) => b.classList.toggle("active", b.dataset.ribbonTab === t));
+        document.querySelectorAll("[data-ribbon-pane]").forEach((p) => p.classList.toggle("active", p.dataset.ribbonPane === t));
+      });
     });
 
-    $("btnToggleDrawer").addEventListener("click", () => {
-      const main = $("mainArea");
-      main.classList.toggle("drawer-collapsed");
-      $("btnToggleDrawer").textContent = main.classList.contains("drawer-collapsed") ? "▴" : "▾";
-      setTimeout(fitAllViews, 40);
+    // Inventor-style Model Browser Tabs
+    document.querySelectorAll("[data-browser-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.browserTab;
+        document.querySelectorAll("[data-browser-tab]").forEach((b) => b.classList.toggle("active", b.dataset.browserTab === t));
+        $("browserPaneParams").classList.toggle("hidden", t !== "params");
+        $("browserPaneModel").classList.toggle("hidden", t !== "model");
+      });
     });
 
     $("btnTheme").addEventListener("click", () => {
@@ -1662,10 +2819,107 @@
       b.addEventListener("click", () => {
         const k = b.dataset.layer;
         state.layers[k] = !state.layers[k];
-        b.classList.toggle("on", state.layers[k]);
+        if (state.elemStyles[k]) state.elemStyles[k].visible = state.layers[k];
+        syncModelTreeAndRibbon();
         renderViews();
       });
     });
+
+    $("btnShowAllAll").addEventListener("click", showAllElements2D);
+    $("btnModelShowAll").addEventListener("click", showAllElements2D);
+    $("btnModelCutHousing").addEventListener("click", () => {
+      if (!state.iso3d) return;
+      Object.entries(state.iso3d.parts).forEach(([k, p]) => { p.cut = k === "housing" || k === "bearings"; });
+      if (state.iso3d.globalCutType === 0) {
+        state.iso3d.globalCutType = 1;
+        document.querySelectorAll("[data-cut-type]").forEach((b) => b.classList.toggle("on", Number(b.dataset.cutType) === 1));
+      }
+      syncModelTreeAndRibbon();
+      state.iso3d.render();
+    });
+    $("btnModelCutAll").addEventListener("click", () => {
+      if (!state.iso3d) return;
+      Object.values(state.iso3d.parts).forEach((p) => { p.cut = true; });
+      if (state.iso3d.globalCutType === 0) {
+        state.iso3d.globalCutType = 1;
+        document.querySelectorAll("[data-cut-type]").forEach((b) => b.classList.toggle("on", Number(b.dataset.cutType) === 1));
+      }
+      syncModelTreeAndRibbon();
+      state.iso3d.render();
+    });
+    $("btnModelCutNone").addEventListener("click", () => {
+      if (!state.iso3d) return;
+      Object.values(state.iso3d.parts).forEach((p) => { p.cut = false; });
+      syncModelTreeAndRibbon();
+      state.iso3d.render();
+    });
+
+    // Dismiss AutoCAD context menu on outside click / scroll
+    document.addEventListener("click", closeCadContextMenu);
+    window.addEventListener("blur", closeCadContextMenu);
+
+    // Quick simulation & export tab links
+    $("btnQuickSim").addEventListener("click", openSimulationModal);
+    $("btnExportLoadJson").addEventListener("click", () => $("btnLoadJson").click());
+    $("btnExportSaveJson").addEventListener("click", () => $("btnSaveJson").click());
+    $("btnGoEquations").addEventListener("click", () => openDrawerTab("equations"));
+    $("btnGoAssembly").addEventListener("click", () => openDrawerTab("assembly"));
+
+    // Measurement tool controls
+    document.querySelectorAll("[data-measure]").forEach((btn) => {
+      btn.addEventListener("click", () => setMeasureMode(btn.dataset.measure));
+    });
+    const syncSnapBtns = () => {
+      $("btnSnap").classList.toggle("on", state.measure.snap);
+      $("btnSnapArrow").classList.toggle("on", state.measure.snap);
+    };
+    const closeSnapMenu = () => {
+      const m = $("snapMenu");
+      if (m) m.classList.add("hidden");
+    };
+    $("btnSnap").addEventListener("click", () => {
+      state.measure.snap = !state.measure.snap;
+      syncSnapBtns();
+      showToast(state.measure.snap ? "OSNAP activado" : "OSNAP desactivado");
+    });
+    $("btnSnapArrow").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const menu = $("snapMenu");
+      const wasHidden = menu.classList.contains("hidden");
+      closeCadContextMenu();
+      if (!wasHidden) {
+        menu.classList.add("hidden");
+        return;
+      }
+      const rect = $("snapSplit").getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 210, rect.left))}px`;
+      menu.style.top = `${rect.bottom + 4}px`;
+      menu.classList.remove("hidden");
+    });
+    $("snapMenu").addEventListener("click", (ev) => ev.stopPropagation());
+    document.querySelectorAll("[data-osnap]").forEach((cb) => {
+      cb.checked = !!state.measure.osnap[cb.dataset.osnap];
+      cb.addEventListener("change", () => {
+        state.measure.osnap[cb.dataset.osnap] = cb.checked;
+        if (cb.checked && !state.measure.snap) {
+          state.measure.snap = true;
+          syncSnapBtns();
+        }
+      });
+    });
+    $("btnSnapAll").addEventListener("click", () => {
+      Object.keys(state.measure.osnap).forEach((k) => { state.measure.osnap[k] = true; });
+      document.querySelectorAll("[data-osnap]").forEach((cb) => { cb.checked = true; });
+      state.measure.snap = true;
+      syncSnapBtns();
+    });
+    $("btnSnapNone").addEventListener("click", () => {
+      Object.keys(state.measure.osnap).forEach((k) => { state.measure.osnap[k] = false; });
+      document.querySelectorAll("[data-osnap]").forEach((cb) => { cb.checked = false; });
+    });
+    document.addEventListener("click", closeSnapMenu);
+    $("btnClearMeasures").addEventListener("click", clearMeasures);
+    $("btnClearMeasuresPanel").addEventListener("click", clearMeasures);
 
     document.querySelectorAll("[data-zoom-view]").forEach((b) => {
       b.addEventListener("click", () => {
@@ -1693,12 +2947,7 @@
     });
 
     // Tabs
-    const openTab = (name) => {
-      $("mainArea").classList.remove("drawer-collapsed");
-      $("btnToggleDrawer").textContent = "▾";
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-      document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
-    };
+    const openTab = (name) => openDrawerTab(name);
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
     $("topStatusPill").addEventListener("click", () => openTab("diagnostics"));
 
@@ -1738,7 +2987,7 @@
     });
 
     // Simulation modal controls
-    $("btnOpenSim").addEventListener("click", openSimulationModal);
+    if ($("btnOpenSim")) $("btnOpenSim").addEventListener("click", openSimulationModal);
     $("btnCloseSim").addEventListener("click", () => $("simBackdrop").classList.add("hidden"));
     $("simBackdrop").addEventListener("click", (ev) => {
       if (ev.target === $("simBackdrop")) $("simBackdrop").classList.add("hidden");
@@ -1812,17 +3061,6 @@
         if (state.iso3d) state.iso3d.resetView(btn.dataset.isoPreset);
       });
     });
-    $("btnIsoPartsToggle").addEventListener("click", () => {
-      const panel = $("isoPartsPanel");
-      const splitIso = $("splitIsoPanel");
-      const hidden = panel.classList.toggle("hidden");
-      if (splitIso) splitIso.classList.toggle("hidden", hidden);
-      $("btnIsoPartsToggle").classList.toggle("active", !hidden);
-      $("canvasIso3D").closest(".vp-iso").querySelector(".iso-footer").style.right = hidden
-        ? "10px"
-        : `calc(var(--iso-panel-w) + 18px)`;
-      if (state.iso3d) state.iso3d.render();
-    });
     document.querySelectorAll("[data-cut-type]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const t = Number(btn.dataset.cutType);
@@ -1841,38 +3079,6 @@
         state.iso3d.render();
       }
     });
-    $("btnIsoShowAll").addEventListener("click", () => {
-      if (!state.iso3d) return;
-      Object.values(state.iso3d.parts).forEach((p) => (p.visible = true));
-      syncIsoPartButtons();
-      state.iso3d.render();
-    });
-    $("btnIsoCutHousing").addEventListener("click", () => {
-      if (!state.iso3d) return;
-      Object.entries(state.iso3d.parts).forEach(([k, p]) => (p.cut = k === "housing" || k === "bearings"));
-      syncIsoPartButtons();
-      if (state.iso3d.globalCutType === 0) {
-        document.querySelector('[data-cut-type="1"]').click();
-      } else {
-        state.iso3d.render();
-      }
-    });
-    $("btnIsoCutAll").addEventListener("click", () => {
-      if (!state.iso3d) return;
-      Object.values(state.iso3d.parts).forEach((p) => (p.cut = true));
-      syncIsoPartButtons();
-      if (state.iso3d.globalCutType === 0) {
-        document.querySelector('[data-cut-type="1"]').click();
-      } else {
-        state.iso3d.render();
-      }
-    });
-    $("btnIsoCutNone").addEventListener("click", () => {
-      if (!state.iso3d) return;
-      Object.values(state.iso3d.parts).forEach((p) => (p.cut = false));
-      syncIsoPartButtons();
-      state.iso3d.render();
-    });
 
     // Keyboard shortcuts
     window.addEventListener("keydown", (ev) => {
@@ -1888,6 +3094,18 @@
         if (chip) chip.click();
       } else if (ev.key === "t" || ev.key === "T") {
         $("btnTheme").click();
+      } else if (ev.key === "Escape") {
+        closeCadContextMenu();
+        if (state.measure.mode !== "pan") {
+          setMeasureMode("pan");
+        } else if (state.selectedElem || state.emphasizedElem) {
+          state.selectedElem = null;
+          state.emphasizedElem = null;
+          sync3DVisibility();
+          updateSelectionBar();
+          syncModelTreeAndRibbon();
+          renderViews();
+        }
       } else if ((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")) {
         ev.preventDefault();
         $("btnSaveJson").click();
@@ -2170,12 +3388,25 @@
   // ------------------------------------------------------------------
   async function initApp() {
     buildSidebar();
+    buildModelTree();
+    updateWindowToggleUI();
     wireEvents();
 
-    // Init WebGL 3D isometric viewer
+    // Init WebGL 3D isometric viewer (with unified click-to-select & right-click menu!)
     if (window.Iso3DViewer && $("canvasIso3D")) {
       state.iso3d = new window.Iso3DViewer($("canvasIso3D"));
-      if (state.iso3d.ok) buildIsoPartsUI();
+      if (state.iso3d.ok) {
+        state.iso3d.onSelectPart = (part3dKey) => {
+          const unified = part3dKey ? (PART_3D_TO_2D[part3dKey] || null) : null;
+          selectElement2D(unified);
+        };
+        state.iso3d.onContextMenu = (part3dKey, cx, cy) => {
+          const unified = part3dKey ? (PART_3D_TO_2D[part3dKey] || null) : null;
+          if (unified) selectElement2D(unified);
+          openCadContextMenu(unified, cx, cy, "iso");
+        };
+        syncModelTreeAndRibbon();
+      }
     }
 
     const data = await window.pywebview.api.get_presets();
@@ -2214,7 +3445,6 @@
     syncDisplayedValues();
     updateAllUI();
     fitAllViews();
-    openWizard(1);
   }
 
   window.addEventListener("pywebviewready", initApp);

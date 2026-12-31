@@ -160,10 +160,10 @@ textarea {
   background: var(--text-dim);
 }
 
-/* App Shell */
+/* App Shell (Inventor: QAT + Ribbon + Workspace) */
 .app-shell {
   display: grid;
-  grid-template-rows: 50px 1fr;
+  grid-template-rows: 42px auto 1fr;
   height: 100vh;
   width: 100vw;
 }
@@ -715,15 +715,16 @@ input[type="range"]:disabled {
 
 /* Right Main Content: Viewports + Bottom Drawer */
 .main-area {
+  position: relative;
   display: grid;
-  grid-template-rows: auto 1fr 6px var(--drawer-h);
+  grid-template-rows: 1fr 6px var(--drawer-h);
   overflow: hidden;
   background: var(--bg-app);
   min-width: 0;
 }
 
 .main-area.drawer-collapsed {
-  grid-template-rows: auto 1fr 0px 34px;
+  grid-template-rows: 1fr 0px 34px;
 }
 
 .main-area.drawer-collapsed #splitDrawer {
@@ -1938,4 +1939,791 @@ input[type="range"]:disabled {
   font-size: 10.5px;
   color: var(--text-dim);
   line-height: 1.35;
+}
+
+/* Measurement Toolbar Group */
+.measure-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 99px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}
+
+.measure-group .chip {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  border-color: transparent;
+}
+
+.vp-svg.measuring,
+.vp-svg.measuring:active {
+  cursor: crosshair;
+}
+
+/* Floating 2D Elements & Measurements Inspector */
+.el2d-panel {
+  position: absolute;
+  top: 46px;
+  right: 12px;
+  width: 318px;
+  max-height: calc(100% - var(--drawer-h) - 62px);
+  background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.main-area.drawer-collapsed .el2d-panel {
+  max-height: calc(100% - 96px);
+}
+
+.el2d-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 0;
+  background: var(--bg-panel-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.el2d-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.el2d-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 6px 10px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.el2d-tab:hover {
+  color: var(--text);
+}
+
+.el2d-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.el2d-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.el2d-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.el2d-list,
+.measure-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+}
+
+.el2d-row {
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.el2d-row.off .el2d-name {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.el2d-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.el2d-swatch {
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.el2d-swatch::-webkit-color-swatch-wrapper {
+  padding: 1px;
+}
+
+.el2d-swatch::-webkit-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+
+.el2d-name {
+  flex: 1;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.el2d-row-ctrls {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.el2d-opacity-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.el2d-opacity-wrap input[type="range"] {
+  width: 64px;
+}
+
+.el2d-mini-sel {
+  height: 20px;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.el2d-foot {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.el2d-foot .btn {
+  flex: 1;
+}
+
+.measure-item {
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.measure-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.measure-item-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.measure-item-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Fase / Ensamble Drawer Tab */
+.asm-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1.2fr 1.1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .asm-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.asm-card {
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asm-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.asm-kv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.asm-kv {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 7px;
+}
+
+.asm-kv span {
+  display: block;
+  font-size: 9.8px;
+  color: var(--text-dim);
+}
+
+.asm-kv strong {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.asm-text {
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--text-muted);
+}
+
+.asm-text b {
+  color: var(--text);
+}
+
+.asm-checklist {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--text);
+}
+
+.asm-warn-box {
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 42%, transparent);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 10.8px;
+  line-height: 1.38;
+  color: var(--text);
+}
+
+.asm-ok-box {
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 42%, transparent);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 10.8px;
+  line-height: 1.38;
+  color: var(--text);
+}
+
+/* =====================================================================
+   Autodesk Inventor-Style Ribbon & Tabbed Model Browser
+   ===================================================================== */
+.inv-ribbon {
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 35;
+}
+
+.inv-ribbon-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--bg-panel-2);
+  border-bottom: 1px solid var(--border);
+  height: 29px;
+}
+
+.inv-tab-btn {
+  height: 100%;
+  padding: 0 13px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.01em;
+  transition: color 0.12s, background 0.12s;
+}
+
+.inv-tab-btn:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg-elevated) 55%, transparent);
+}
+
+.inv-tab-btn.active {
+  color: var(--accent);
+  background: var(--bg-panel);
+  border-bottom-color: var(--accent);
+}
+
+.inv-ribbon-sim {
+  margin-left: auto;
+  margin-right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px 0 4px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}
+
+.inv-ribbon-sim .anim-slider {
+  width: 96px;
+}
+
+.inv-ribbon-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-pill-cta {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, #22c55e 55%, transparent);
+  background: rgba(34, 197, 94, 0.14);
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-theme="light"] .inv-pill-cta {
+  color: #15803d;
+}
+
+.inv-pill-cta:hover {
+  background: rgba(34, 197, 94, 0.24);
+}
+
+.inv-pill-btn {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inv-pill-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.inv-ribbon-body {
+  background: var(--bg-panel);
+  padding: 4px 10px 3px;
+  min-height: 50px;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+}
+
+.inv-ribbon-pane {
+  display: none;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+}
+
+.inv-ribbon-pane.active {
+  display: flex;
+}
+
+.inv-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px 11px 1px;
+  border-right: 1px solid var(--border);
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.inv-panel:first-child {
+  padding-left: 2px;
+}
+
+.inv-panel:last-child {
+  border-right: none;
+}
+
+.inv-panel-content {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-height: 26px;
+}
+
+.inv-panel-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.1;
+}
+
+.inv-preset {
+  height: 24px;
+  max-width: 185px;
+}
+
+/* Inventor-style Model Browser Tabs */
+.browser-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg-panel-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.browser-tab {
+  height: 31px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.browser-tab:hover {
+  color: var(--text);
+}
+
+.browser-tab.active {
+  color: var(--accent);
+  background: var(--bg-panel);
+  border-bottom-color: var(--accent);
+}
+
+.model-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+  padding: 2px 2px 4px;
+}
+
+.model-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.model-tree-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.model-tree-row:hover {
+  border-color: var(--border-strong);
+}
+
+.model-tree-row.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.model-tree-row.off .model-tree-name {
+  opacity: 0.42;
+  text-decoration: line-through;
+}
+
+.model-tree-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-tree-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Contextual 2D Selection Action Bar */
+.sel2d-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px 5px 11px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--bg-panel) 95%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow-lg);
+  z-index: 28;
+  font-size: 11.5px;
+}
+
+.sel2d-bar strong {
+  color: var(--text);
+  font-weight: 700;
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+/* Selectable cursor on 2D SVG elements */
+.vp-svg [data-elem-key] {
+  cursor: pointer;
+}
+
+/* Measurements inside Bottom Drawer */
+.measures-drawer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.measures-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.measure-list-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+
+/* AutoCAD-style Right-Click Context Menu */
+.cad-ctx-menu {
+  position: fixed;
+  min-width: 215px;
+  padding: 5px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-panel) 97%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cad-ctx-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 3px;
+}
+
+.cad-ctx-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 11.5px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cad-ctx-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cad-ctx-item.danger:hover {
+  background: var(--err-soft);
+  color: var(--err);
+}
+
+.cad-ctx-item .ctx-k {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.cad-ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 3px 4px;
+}
+
+/* Split AutoCAD OSNAP Button & Dropdown */
+.snap-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.snap-split .snap-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+  padding-right: 7px;
+}
+
+.snap-split .snap-arrow {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.snap-menu {
+  position: fixed;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-panel) 97%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  z-index: 210;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.snap-menu-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 8px 5px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
+.snap-opt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.snap-opt:hover {
+  background: var(--accent-soft);
+}
+
+.snap-opt input[type="checkbox"] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.snap-ico {
+  width: 14px;
+  text-align: center;
+  font-weight: 700;
+  color: #22c55e;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.snap-menu-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding-top: 2px;
 }
